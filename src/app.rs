@@ -142,7 +142,8 @@ impl App {
         None
     }
 
-    pub fn on_response(&self, method: &str, route: &str, body: &Val) {
+    /// Returns true if a plugin changed the answer.
+    pub fn on_response(&self, method: &str, route: &str, body: &mut Val) -> bool {
         let cfg = self.cfg();
         let mut account = self.account.lock().unwrap();
         let mut cx = Cx {
@@ -150,9 +151,11 @@ impl App {
             account: &mut account,
             paths: &self.paths,
         };
+        let mut changed = false;
         for p in self.active(&cfg) {
-            p.on_response(&mut cx, method, route, body);
+            changed |= p.on_response(&mut cx, method, route, body);
         }
+        changed
     }
 
     pub fn on_dispatch(&self, payload: Val) -> Dispatch {

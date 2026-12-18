@@ -4,6 +4,14 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
 
 ## [Unreleased]
 
+- New plugins, ported from Vencord to the network layer: `clear_urls`, `send_timestamps`,
+  `silent_message_toggle`, `ignore_activities`, `experiments`, `spotify_share_commands`,
+  `friends_since`, `mutual_group_dms`, `voice_messages`, `disable_call_idle`
+  and `better_sessions`. `ashcord import-vencord` brings over their Vencord settings.
+- NoTrack: `allow_badge_tracking` (on by default, as in Vencord) lets the game and stream events that
+  badges and quests count through. Everything else is still blocked.
+- Plugins can change API answers (`on_response`), not just read them.
+
 - Windows: `ashcord` and `ashcord launch` run in the notification area, and `ashcord service`
   installs and manages a Windows service that the tray controls.
 - Linux: `ashcord tray` runs Ashcord from a tray icon with no terminal; its menu launches Discord,

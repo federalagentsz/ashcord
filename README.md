@@ -26,8 +26,10 @@ all checks passed
 ## Features
 
 - **Plugins:** NoTrack, SilentTyping, MessageLogger, FakeNitro (emoji), RelationshipNotifier,
-  GameActivityToggle and Unindent, the same ideas as their Vencord namesakes. Full list and roadmap in
-  [docs/PLUGINS.md](docs/PLUGINS.md).
+  GameActivityToggle, Unindent, ClearURLs, SendTimestamps, SilentMessageToggle, IgnoreActivities,
+  Experiments, SpotifyShareCommands, FriendsSince, MutualGroupDMs, VoiceMessages,
+  DisableCallIdle and BetterSessions, the same ideas as their Vencord namesakes. Full list, what each one
+  can and can't do from the network, and the roadmap in [docs/PLUGINS.md](docs/PLUGINS.md).
 - **Client-agnostic:** handles both gateway encodings (JSON and Erlang ETF) and every compression mode
   (zlib-stream, zstd-stream, none). Unchanged events pass through as they were sent.
 - **Live config:** switch plugins on and off without restarting anything.

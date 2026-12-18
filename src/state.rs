@@ -14,6 +14,8 @@ pub struct Account {
     pub channel_guild: HashMap<u64, u64>,
     pub guild_names: HashMap<u64, String>,
     pub group_names: HashMap<u64, String>,
+    /// Group DM → the other people in it.
+    pub group_members: HashMap<u64, HashSet<u64>>,
     pub user_names: HashMap<u64, String>,
     self_actions: HashMap<String, Instant>,
 }
@@ -77,17 +79,28 @@ impl Account {
         for r in c.get("recipients").map(Val::as_list).unwrap_or_default() {
             self.user(r);
         }
+        // READY lists group members as `recipient_ids` (users separately), events as `recipients`.
+        let members: HashSet<u64> = c
+            .get("recipient_ids")
+            .map(|l| l.as_list().iter().filter_map(Val::snowflake).collect())
+            .unwrap_or_else(|| {
+                c.get("recipients")
+                    .map(Val::as_list)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|r| r.id_at(&["id"]))
+                    .collect()
+            });
         let name = c
             .str_at(&["name"])
             .filter(|n| !n.is_empty())
             .map(str::to_string)
             .unwrap_or_else(|| {
-                let names: Vec<String> = c
-                    .get("recipients")
-                    .map(Val::as_list)
-                    .unwrap_or_default()
-                    .iter()
-                    .filter_map(display_name)
+                let mut ids: Vec<u64> = members.iter().copied().collect();
+                ids.sort();
+                let names: Vec<String> = ids
+                    .into_iter()
+                    .filter_map(|u| self.user_names.get(&u).cloned())
                     .collect();
                 if names.is_empty() {
                     "a group DM".into()
@@ -96,6 +109,7 @@ impl Account {
                 }
             });
         self.group_names.insert(id, name);
+        self.group_members.insert(id, members);
     }
 
     /// Update from a gateway dispatch, before plugins see it.
@@ -160,6 +174,26 @@ impl Account {
                     {
                         self.channel_guild.insert(c, g);
                     }
+                }
+            }
+            "CHANNEL_RECIPIENT_ADD" | "CHANNEL_RECIPIENT_REMOVE" => {
+                if let (Some(c), Some(u)) = (d.id_at(&["channel_id"]), d.get("user")) {
+                    self.user(u);
+                    if let (Some(set), Some(uid)) =
+                        (self.group_members.get_mut(&c), u.id_at(&["id"]))
+                    {
+                        if t == "CHANNEL_RECIPIENT_ADD" {
+                            set.insert(uid);
+                        } else {
+                            set.remove(&uid);
+                        }
+                    }
+                }
+            }
+            "CHANNEL_DELETE" if d.id_at(&["guild_id"]).is_none() => {
+                if let Some(c) = d.id_at(&["id"]) {
+                    self.group_members.remove(&c);
+                    self.group_names.remove(&c);
                 }
             }
             "RELATIONSHIP_ADD" => {
@@ -231,6 +265,19 @@ mod tests {
         assert!(a.guild_emojis[&10].contains(&100));
         assert_eq!(a.guild_names[&10], "Ember");
         assert_eq!(a.group_names[&20], "bo");
+        assert!(a.group_members[&20].contains(&2));
+        a.track(
+            "CHANNEL_CREATE",
+            &j(r#"{"id":"21","type":3,"recipient_ids":["3"]}"#),
+        );
+        assert_eq!(a.group_names[&21], "Ex");
+        a.track(
+            "CHANNEL_RECIPIENT_ADD",
+            &j(r#"{"channel_id":"21","user":{"id":"4","username":"q"}}"#),
+        );
+        assert_eq!(a.group_members[&21].len(), 2);
+        a.track("CHANNEL_DELETE", &j(r#"{"id":"21","type":3}"#));
+        assert!(!a.group_members.contains_key(&21));
         assert_eq!(a.name_of(3), "Ex");
     }
 

@@ -90,7 +90,7 @@ impl Upstream {
         Ok(sender)
     }
 
-    async fn send(&self, req: Request<Body>) -> Result<Response<Incoming>> {
+    pub async fn send(&self, req: Request<Body>) -> Result<Response<Incoming>> {
         let mut guard = self.sender.lock().await;
         if guard.as_ref().is_none_or(|s| s.is_closed()) {
             *guard = Some(self.connect().await?);
@@ -194,8 +194,12 @@ async fn forward(
         } else {
             raw
         };
+        let mut plain = plain;
         if let Ok(j) = serde_json::from_slice(&plain) {
-            app.on_response(&preq.method, &preq.route, &Val::from_json(j));
+            let mut v = Val::from_json(j);
+            if app.on_response(&preq.method, &preq.route, &mut v) {
+                plain = Bytes::from(serde_json::to_vec(&v.to_json())?);
+            }
         }
         rp.headers.remove(header::CONTENT_ENCODING);
         rp.headers

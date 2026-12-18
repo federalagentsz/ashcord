@@ -156,12 +156,13 @@ impl Plugin for MessageLogger {
     fn wants_response(&self, method: &str, route: &str) -> bool {
         method == "GET" && route.ends_with("/messages") && message_route_channel(route).is_some()
     }
-    fn on_response(&self, cx: &mut Cx, method: &str, route: &str, body: &Val) {
+    fn on_response(&self, cx: &mut Cx, method: &str, route: &str, body: &mut Val) -> bool {
         if self.wants_response(method, route) {
             for m in body.as_list() {
                 self.remember(cx, m);
             }
         }
+        false
     }
     fn on_dispatch(&self, cx: &mut Cx, d: &mut Dispatch) {
         let Some(t) = d.event().map(str::to_string) else {
@@ -369,10 +370,10 @@ mod tests {
     fn learns_from_fetched_history() {
         let mut w = world();
         let p = MessageLogger::default();
-        let body = crate::plugins::testing::j(
+        let mut body = crate::plugins::testing::j(
             r#"[{"id":"80","channel_id":"9","content":"old","author":{"id":"2"}}]"#,
         );
-        p.on_response(&mut w.cx(), "GET", "/channels/9/messages", &body);
+        p.on_response(&mut w.cx(), "GET", "/channels/9/messages", &mut body);
         let d = w.dispatch(
             &p,
             r#"{"op":0,"t":"MESSAGE_DELETE","d":{"id":"80","channel_id":"9"}}"#,

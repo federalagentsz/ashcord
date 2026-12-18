@@ -35,16 +35,97 @@ impl Default for Config {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Plugins {
-    pub no_track: Toggle<On>,
+    pub no_track: NoTrack,
     pub silent_typing: Toggle,
     pub message_logger: MessageLogger,
     pub fake_nitro: FakeNitro,
     pub relationship_notifier: RelationshipNotifier,
     pub game_activity_toggle: Toggle,
     pub unindent: Toggle,
+    pub clear_urls: ClearUrls,
+    pub send_timestamps: Toggle,
+    pub silent_message_toggle: SilentMessageToggle,
+    pub ignore_activities: IgnoreActivities,
+    pub experiments: Toggle,
+    pub spotify_share_commands: Toggle,
+    pub friends_since: Toggle,
+    pub mutual_group_dms: Toggle,
+    pub voice_messages: Toggle,
+    pub disable_call_idle: Toggle,
+    pub better_sessions: Toggle,
 }
 
-/// A plugin with no options. `Toggle<On>` defaults to enabled.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NoTrack {
+    pub enabled: bool,
+    /// Still let through the few analytics events Discord counts for badges and quests (hours played,
+    /// hours streamed). Everything else is still blocked.
+    pub allow_badge_tracking: bool,
+}
+
+impl Default for NoTrack {
+    fn default() -> Self {
+        NoTrack {
+            enabled: true,
+            allow_badge_tracking: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClearUrls {
+    pub enabled: bool,
+    /// Also use the full ClearURLs rule list (downloaded from GitHub, cached for a week). Without it,
+    /// Ashcord's built-in rules for the common trackers still apply.
+    pub download_rules: bool,
+}
+
+impl Default for ClearUrls {
+    fn default() -> Self {
+        ClearUrls {
+            enabled: false,
+            download_rules: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SilentMessageToggle {
+    pub enabled: bool,
+    /// Turn the switch off again after one silent message.
+    pub auto_disable: bool,
+}
+
+impl Default for SilentMessageToggle {
+    fn default() -> Self {
+        SilentMessageToggle {
+            enabled: false,
+            auto_disable: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IgnoreActivities {
+    pub enabled: bool,
+    /// Hide every activity of a kind. "Playing" covers games and most Rich Presence.
+    pub ignore_playing: bool,
+    pub ignore_streaming: bool,
+    /// Usually Spotify.
+    pub ignore_listening: bool,
+    pub ignore_watching: bool,
+    pub ignore_competing: bool,
+    /// Activities to hide whatever their kind: application IDs or names (case doesn't matter).
+    pub hide: Vec<String>,
+    /// Activities to keep even when their kind is hidden: application IDs or names.
+    pub always_show: Vec<String>,
+}
+
+/// A plugin with no options, off by default.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Toggle<D: DefaultOn = Off> {
@@ -57,12 +138,7 @@ pub trait DefaultOn: Clone + std::fmt::Debug {
     const ON: bool;
 }
 #[derive(Clone, Debug, Default)]
-pub struct On;
-#[derive(Clone, Debug, Default)]
 pub struct Off;
-impl DefaultOn for On {
-    const ON: bool = true;
-}
 impl DefaultOn for Off {
     const ON: bool = false;
 }
@@ -286,5 +362,9 @@ mod tests {
         // A config that leaves things out gets the defaults.
         let sparse: Config = toml::from_str("[plugins.unindent]\nenabled = true\n").unwrap();
         assert!(sparse.plugins.no_track.enabled && sparse.plugins.unindent.enabled);
+        assert!(sparse.plugins.no_track.allow_badge_tracking);
+        // Configs written before NoTrack had options still load.
+        let old: Config = toml::from_str("[plugins.no_track]\nenabled = false\n").unwrap();
+        assert!(!old.plugins.no_track.enabled && old.plugins.no_track.allow_badge_tracking);
     }
 }

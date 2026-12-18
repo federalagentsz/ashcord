@@ -29,8 +29,65 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     let before = cfg.clone();
 
     cfg.plugins.no_track.enabled = on("NoTrack");
+    if let Some(b) = opt("NoTrack", "allowBadgeTracking").and_then(|v| v.as_bool()) {
+        cfg.plugins.no_track.allow_badge_tracking = b;
+    }
     cfg.plugins.silent_typing.enabled = on("SilentTyping");
     cfg.plugins.unindent.enabled = on("Unindent");
+    let p = &mut cfg.plugins;
+    p.clear_urls.enabled = on("ClearURLs");
+    p.send_timestamps.enabled = on("SendTimestamps")
+        && opt("SendTimestamps", "replaceMessageContents").and_then(|v| v.as_bool()) != Some(false);
+    p.experiments.enabled = on("Experiments");
+    p.spotify_share_commands.enabled = on("SpotifyShareCommands");
+    p.friends_since.enabled = on("FriendsSince");
+    p.mutual_group_dms.enabled = on("MutualGroupDMs");
+    p.voice_messages.enabled = on("VoiceMessages");
+    p.disable_call_idle.enabled = on("DisableCallIdle");
+    p.better_sessions.enabled = on("BetterSessions");
+    // SilentMessageToggle isn't copied: in Vencord, on means "has a button"; here it silences messages.
+
+    let ia = &mut cfg.plugins.ignore_activities;
+    ia.enabled = on("IgnoreActivities");
+    for (key, slot) in [
+        ("ignorePlaying", &mut ia.ignore_playing),
+        ("ignoreStreaming", &mut ia.ignore_streaming),
+        ("ignoreListening", &mut ia.ignore_listening),
+        ("ignoreWatching", &mut ia.ignore_watching),
+        ("ignoreCompeting", &mut ia.ignore_competing),
+    ] {
+        if let Some(b) = opt("IgnoreActivities", key).and_then(|v| v.as_bool()) {
+            *slot = b;
+        }
+    }
+    if let Some(ids) =
+        opt("IgnoreActivities", "idsList").and_then(|v| v.as_str().map(str::to_string))
+    {
+        let ids: Vec<String> = ids
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        // listMode 1 = blacklist (hide these), otherwise whitelist (keep these).
+        match opt("IgnoreActivities", "listMode").and_then(|v| v.as_i64()) {
+            Some(1) => ia.hide = ids,
+            _ => ia.always_show = ids,
+        }
+    }
+    // Activities ignored from Vencord's UI are stored by ID (or game path); keep the IDs.
+    if let Some(list) =
+        opt("IgnoreActivities", "ignoredActivities").and_then(|v| v.as_array().cloned())
+    {
+        for a in list {
+            if let Some(id) = a.get("id").and_then(|i| i.as_str())
+                && id.chars().all(|c| c.is_ascii_digit())
+                && !ia.hide.iter().any(|h| h == id)
+            {
+                ia.hide.push(id.to_string());
+            }
+        }
+    }
 
     let ml = &mut cfg.plugins.message_logger;
     ml.enabled = on("MessageLogger");
@@ -70,6 +127,16 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
         "message_logger",
         "fake_nitro",
         "relationship_notifier",
+        "clear_urls",
+        "send_timestamps",
+        "ignore_activities",
+        "experiments",
+        "spotify_share_commands",
+        "friends_since",
+        "mutual_group_dms",
+        "voice_messages",
+        "disable_call_idle",
+        "better_sessions",
     ];
     Ok(ids
         .iter()
@@ -89,13 +156,22 @@ mod tests {
     fn imports_matching_plugins() {
         let p = std::env::temp_dir().join(format!("ashcord-vencord-{}.json", std::process::id()));
         std::fs::write(&p, r#"{"plugins":{"NoTrack":{"enabled":true},"MessageLogger":{"enabled":true,"ignoreSelf":false},
-            "FakeNitro":{"enabled":true,"emojiSize":64},"ShikiCodeblocks":{"enabled":true}}}"#).unwrap();
+            "FakeNitro":{"enabled":true,"emojiSize":64},"ShikiCodeblocks":{"enabled":true},
+            "SendTimestamps":{"enabled":true,"replaceMessageContents":false},"ClearURLs":{"enabled":true},
+            "IgnoreActivities":{"enabled":true,"ignoreListening":true,"listMode":1,"idsList":"1, 2",
+                "ignoredActivities":[{"id":"3","name":"x","type":0},{"id":"C:\\game.exe","name":"y","type":0}]},
+            "SilentMessageToggle":{"enabled":true}}}"#).unwrap();
         let mut c = Config::default();
         let changes = import(&p, &mut c).unwrap();
         assert!(c.plugins.message_logger.enabled && !c.plugins.message_logger.ignore_self);
         assert_eq!(c.plugins.fake_nitro.emoji_size, 64);
         assert!(!c.plugins.silent_typing.enabled);
         assert!(changes.contains(&"message_logger: on".to_string()));
+        assert!(c.plugins.clear_urls.enabled && !c.plugins.send_timestamps.enabled);
+        assert!(!c.plugins.silent_message_toggle.enabled);
+        let ia = &c.plugins.ignore_activities;
+        assert!(ia.enabled && ia.ignore_listening && !ia.ignore_playing);
+        assert_eq!(ia.hide, ["1", "2", "3"]);
         std::fs::remove_file(p).ok();
     }
 }

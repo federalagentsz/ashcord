@@ -5,13 +5,24 @@ use crate::config::{Config, Paths};
 use crate::state::Account;
 use crate::val::Val;
 
+mod better_sessions;
+mod clear_urls;
+mod disable_call_idle;
+mod experiments;
 mod fake_nitro;
+mod friends_since;
 mod game_activity;
+mod ignore_activities;
 mod message_logger;
+mod mutual_group_dms;
 mod no_track;
 mod relationship_notifier;
+mod send_timestamps;
+mod silent_message_toggle;
 mod silent_typing;
+mod spotify_share_commands;
 mod unindent;
+mod voice_messages;
 
 pub struct Cx<'a> {
     pub cfg: &'a Config,
@@ -81,7 +92,10 @@ pub trait Plugin: Send + Sync {
     fn wants_response(&self, _method: &str, _route: &str) -> bool {
         false
     }
-    fn on_response(&self, _cx: &mut Cx, _method: &str, _route: &str, _body: &Val) {}
+    /// Read, and optionally change, a JSON answer from the API. Return true if it was changed.
+    fn on_response(&self, _cx: &mut Cx, _method: &str, _route: &str, _body: &mut Val) -> bool {
+        false
+    }
     fn on_dispatch(&self, _cx: &mut Cx, _d: &mut Dispatch) {}
     /// A payload the client sends (op + data). Return true if it was changed.
     fn on_send(&self, _cx: &mut Cx, _payload: &mut Val) -> bool {
@@ -98,7 +112,59 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(relationship_notifier::RelationshipNotifier),
         Box::new(game_activity::GameActivityToggle),
         Box::new(unindent::Unindent),
+        Box::new(clear_urls::ClearUrls::default()),
+        Box::new(send_timestamps::SendTimestamps),
+        Box::new(silent_message_toggle::SilentMessageToggle::default()),
+        Box::new(ignore_activities::IgnoreActivities),
+        Box::new(experiments::Experiments),
+        Box::new(spotify_share_commands::SpotifyShareCommands::default()),
+        Box::new(friends_since::FriendsSince::default()),
+        Box::new(mutual_group_dms::MutualGroupDms),
+        Box::new(voice_messages::VoiceMessages::default()),
+        Box::new(disable_call_idle::DisableCallIdle),
+        Box::new(better_sessions::BetterSessions),
     ]
+}
+
+/// The message content of a send or edit (`POST`/`PATCH /channels/{id}/messages`), for plugins that
+/// rewrite what you type. Returns the body and its text.
+pub fn outgoing_text(req: &mut Request) -> Option<(&mut Val, String)> {
+    if !matches!(req.method.as_str(), "POST" | "PATCH")
+        || message_route_channel(&req.route).is_none()
+    {
+        return None;
+    }
+    let body = req.body.as_mut()?;
+    let text = body.str_at(&["content"])?.to_string();
+    Some((body, text))
+}
+
+/// The user id of a profile request (`GET /users/{id}/profile`).
+pub fn profile_route_user(method: &str, route: &str) -> Option<u64> {
+    let seg: Vec<&str> = route.trim_matches('/').split('/').collect();
+    match (method, seg.as_slice()) {
+        ("GET", ["users", id, "profile"]) => id.parse().ok(),
+        _ => None,
+    }
+}
+
+/// Add a line under the "About me" a profile answer shows (the server profile's, if it has one).
+pub fn add_profile_line(profile: &mut Val, line: &str) {
+    for path in [&["user_profile"][..], &["guild_member_profile"][..]] {
+        let Some(p) = path.iter().try_fold(&mut *profile, |v, k| v.get_mut(k)) else {
+            continue;
+        };
+        let bio = p.str_at(&["bio"]).unwrap_or("").to_string();
+        if path[0] == "guild_member_profile" && bio.is_empty() {
+            continue; // An empty server bio shows the main one.
+        }
+        let joined = if bio.is_empty() {
+            line.to_string()
+        } else {
+            format!("{bio}\n\n{line}")
+        };
+        p.set("bio", Val::Str(joined));
+    }
 }
 
 /// `/api/v9/channels/1/messages` → `/channels/1/messages`; other paths stay as they are.

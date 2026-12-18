@@ -146,6 +146,15 @@ fn frame(codec: Codec, deflater: Option<&mut Deflater>, plain: Vec<u8>) -> Resul
     })
 }
 
+/// The settings that change what your status shows (GameActivityToggle, IgnoreActivities).
+fn presence_settings(cfg: &crate::config::Config) -> String {
+    let p = &cfg.plugins;
+    format!(
+        "{}{:?}",
+        p.game_activity_toggle.enabled, p.ignore_activities
+    )
+}
+
 pub async fn bridge<C, U>(
     app: Arc<App>,
     client: WebSocketStream<C>,
@@ -167,7 +176,7 @@ where
     let mut deflater = Deflater::new(codec.compression)?;
     let mut reloads = app.reloads.subscribe();
     let mut last_presence: Option<Val> = None;
-    let mut hide_games = app.cfg().plugins.game_activity_toggle.enabled;
+    let mut presence_cfg = presence_settings(&app.cfg());
 
     loop {
         tokio::select! {
@@ -230,15 +239,15 @@ where
                 u_tx.send(msg).await?;
             }
             Ok(()) = reloads.changed() => {
-                // Re-send your status when the game activity switch flips, so it applies at once.
-                let now = app.cfg().plugins.game_activity_toggle.enabled;
-                if now != hide_games {
-                    hide_games = now;
+                // Re-send your status when a setting that filters it changes, so it applies at once.
+                let now = presence_settings(&app.cfg());
+                if now != presence_cfg {
+                    presence_cfg = now;
                     if let Some(mut p) = last_presence.clone() {
                         app.on_send(&mut p);
                         let send_codec = Codec { encoding: codec.encoding, compression: Compression::None };
                         u_tx.send(frame(send_codec, None, send_codec.encode(&p))?).await?;
-                        tracing::info!("status re-sent (game activity {})", if now { "hidden" } else { "shown" });
+                        tracing::info!("status re-sent (activity settings changed)");
                     }
                 }
             }
