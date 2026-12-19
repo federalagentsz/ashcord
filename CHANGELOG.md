@@ -8,6 +8,12 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
   `silent_message_toggle`, `ignore_activities`, `experiments`, `spotify_share_commands`,
   `friends_since`, `mutual_group_dms`, `voice_messages`, `disable_call_idle`
   and `better_sessions`. `ashcord import-vencord` brings over their Vencord settings.
+- More Vencord ports: `anonymise_file_names`, `auto_dnd_while_playing`, `custom_idle`, `custom_rpc`,
+  `fake_profile_themes`, `no_profile_themes`, `i_love_spam`, `no_blocked_messages`,
+  `no_reply_mention`, `one_ping_per_dm`, `text_replace`, `custom_commands` and
+  `override_forum_defaults`.
+- `ashcord theme-code <primary> <accent>` prints the invisible About Me code that
+  `fake_profile_themes` (and Vencord's FakeProfileThemes) read as a profile theme.
 - NoTrack: `allow_badge_tracking` (on by default, as in Vencord) lets the game and stream events that
   badges and quests count through. Everything else is still blocked.
 - Plugins can change API answers (`on_response`), not just read them.

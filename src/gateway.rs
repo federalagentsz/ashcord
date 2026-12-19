@@ -146,12 +146,12 @@ fn frame(codec: Codec, deflater: Option<&mut Deflater>, plain: Vec<u8>) -> Resul
     })
 }
 
-/// The settings that change what your status shows (GameActivityToggle, IgnoreActivities).
+/// The settings that change what your status shows.
 fn presence_settings(cfg: &crate::config::Config) -> String {
     let p = &cfg.plugins;
     format!(
-        "{}{:?}",
-        p.game_activity_toggle.enabled, p.ignore_activities
+        "{}{:?}{:?}{:?}",
+        p.game_activity_toggle.enabled, p.ignore_activities, p.custom_rpc, p.auto_dnd_while_playing
     )
 }
 

@@ -53,6 +53,118 @@ pub struct Plugins {
     pub voice_messages: Toggle,
     pub disable_call_idle: Toggle,
     pub better_sessions: Toggle,
+    pub anonymise_file_names: Toggle,
+    pub auto_dnd_while_playing: AutoDnd,
+    pub custom_idle: Toggle,
+    pub custom_rpc: CustomRpc,
+    pub fake_profile_themes: Toggle,
+    pub no_profile_themes: Toggle,
+    pub i_love_spam: Toggle,
+    pub no_blocked_messages: Toggle,
+    pub no_reply_mention: Toggle,
+    pub one_ping_per_dm: OnePingPerDm,
+    pub text_replace: TextReplace,
+    pub custom_commands: CustomCommands,
+    pub override_forum_defaults: OverrideForumDefaults,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoDnd {
+    pub enabled: bool,
+    /// Status while a game is running: "dnd", "idle" or "invisible".
+    pub status: String,
+}
+
+impl Default for AutoDnd {
+    fn default() -> Self {
+        AutoDnd {
+            enabled: false,
+            status: "dnd".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomRpc {
+    pub enabled: bool,
+    /// Your application's ID from the Discord developer portal (needed for images).
+    pub application_id: String,
+    /// The activity name ("Playing <name>").
+    pub name: String,
+    /// 0 playing, 1 streaming, 2 listening, 3 watching, 5 competing.
+    pub kind: u8,
+    pub details: String,
+    pub state: String,
+    /// Image asset keys uploaded to the application, or `mp:external/...` links.
+    pub large_image: String,
+    pub large_text: String,
+    pub small_image: String,
+    pub small_text: String,
+    /// Show "elapsed" time counting from when Ashcord started.
+    pub show_elapsed: bool,
+    /// Up to two buttons.
+    pub buttons: Vec<RpcButton>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct RpcButton {
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OnePingPerDm {
+    pub enabled: bool,
+    /// Still ping for messages that @mention you.
+    pub allow_mentions: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TextReplace {
+    pub enabled: bool,
+    /// Applied in order to messages you send or edit.
+    pub rules: Vec<ReplaceRule>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ReplaceRule {
+    pub find: String,
+    pub replace: String,
+    /// `find` is a regular expression (`$1` in `replace` is its first group).
+    pub regex: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CustomCommands {
+    pub enabled: bool,
+    /// `/name` → text. Sending exactly `/name` sends the text instead.
+    pub tags: std::collections::BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverrideForumDefaults {
+    pub enabled: bool,
+    /// "list" or "gallery".
+    pub layout: String,
+    /// "activity" (latest activity) or "created" (creation date).
+    pub sort_order: String,
+}
+
+impl Default for OverrideForumDefaults {
+    fn default() -> Self {
+        OverrideForumDefaults {
+            enabled: false,
+            layout: "list".into(),
+            sort_order: "activity".into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

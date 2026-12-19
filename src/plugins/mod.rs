@@ -5,24 +5,39 @@ use crate::config::{Config, Paths};
 use crate::state::Account;
 use crate::val::Val;
 
+mod anonymise_file_names;
+mod auto_dnd_while_playing;
 mod better_sessions;
 mod clear_urls;
+mod custom_commands;
+mod custom_idle;
+mod custom_rpc;
 mod disable_call_idle;
 mod experiments;
 mod fake_nitro;
+mod fake_profile_themes;
 mod friends_since;
 mod game_activity;
+mod i_love_spam;
 mod ignore_activities;
 mod message_logger;
 mod mutual_group_dms;
+mod no_blocked_messages;
+mod no_profile_themes;
+mod no_reply_mention;
 mod no_track;
+mod one_ping_per_dm;
+mod override_forum_defaults;
 mod relationship_notifier;
 mod send_timestamps;
 mod silent_message_toggle;
 mod silent_typing;
 mod spotify_share_commands;
+mod text_replace;
 mod unindent;
 mod voice_messages;
+
+pub use fake_profile_themes::encode as theme_code;
 
 pub struct Cx<'a> {
     pub cfg: &'a Config,
@@ -107,6 +122,8 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
     vec![
         Box::new(no_track::NoTrack),
         Box::new(silent_typing::SilentTyping),
+        // Before the plugins that hide games, so it still sees them.
+        Box::new(auto_dnd_while_playing::AutoDndWhilePlaying),
         Box::new(message_logger::MessageLogger::default()),
         Box::new(fake_nitro::FakeNitro),
         Box::new(relationship_notifier::RelationshipNotifier),
@@ -123,6 +140,19 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(voice_messages::VoiceMessages::default()),
         Box::new(disable_call_idle::DisableCallIdle),
         Box::new(better_sessions::BetterSessions),
+        Box::new(custom_idle::CustomIdle::default()),
+        Box::new(custom_rpc::CustomRpc),
+        Box::new(fake_profile_themes::FakeProfileThemes),
+        Box::new(no_profile_themes::NoProfileThemes),
+        Box::new(i_love_spam::ILoveSpam),
+        Box::new(no_blocked_messages::NoBlockedMessages::default()),
+        Box::new(no_reply_mention::NoReplyMention),
+        Box::new(one_ping_per_dm::OnePingPerDm::default()),
+        Box::new(custom_commands::CustomCommands),
+        Box::new(text_replace::TextReplace),
+        Box::new(override_forum_defaults::OverrideForumDefaults),
+        // After voice_messages, which looks uploads up by their original name.
+        Box::new(anonymise_file_names::AnonymiseFileNames),
     ]
 }
 
@@ -137,6 +167,14 @@ pub fn outgoing_text(req: &mut Request) -> Option<(&mut Val, String)> {
     let body = req.body.as_mut()?;
     let text = body.str_at(&["content"])?.to_string();
     Some((body, text))
+}
+
+/// The data of a presence update you send (op 3), if `payload` is one.
+pub fn presence(payload: &mut Val) -> Option<&mut Val> {
+    if payload.get("op").and_then(Val::as_i64) != Some(3) {
+        return None;
+    }
+    payload.get_mut("d")
 }
 
 /// The user id of a profile request (`GET /users/{id}/profile`).

@@ -45,6 +45,35 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     p.voice_messages.enabled = on("VoiceMessages");
     p.disable_call_idle.enabled = on("DisableCallIdle");
     p.better_sessions.enabled = on("BetterSessions");
+    p.anonymise_file_names.enabled = on("AnonymiseFileNames")
+        && opt("AnonymiseFileNames", "anonymiseByDefault").and_then(|v| v.as_bool()) != Some(false);
+    p.auto_dnd_while_playing.enabled = on("AutoDNDWhilePlaying");
+    if let Some(s) =
+        opt("AutoDNDWhilePlaying", "statusToSet").and_then(|v| v.as_str().map(str::to_string))
+    {
+        p.auto_dnd_while_playing.status = s;
+    }
+    // Ashcord can only turn auto-idle off, so it's copied only when it was off in Vencord.
+    p.custom_idle.enabled =
+        on("CustomIdle") && opt("CustomIdle", "idleTimeout").and_then(|v| v.as_f64()) == Some(0.0);
+    p.fake_profile_themes.enabled = on("FakeProfileThemes");
+    p.no_profile_themes.enabled = on("NoProfileThemes");
+    p.i_love_spam.enabled = on("iLoveSpam");
+    p.no_blocked_messages.enabled = on("NoBlockedMessages");
+    p.no_reply_mention.enabled = on("NoReplyMention");
+    p.one_ping_per_dm.enabled = on("OnePingPerDM");
+    if let Some(b) = opt("OnePingPerDM", "allowMentions").and_then(|v| v.as_bool()) {
+        p.one_ping_per_dm.allow_mentions = b;
+    }
+    p.override_forum_defaults.enabled = on("OverrideForumDefaults");
+    if let Some(n) = opt("OverrideForumDefaults", "defaultLayout").and_then(|v| v.as_i64()) {
+        p.override_forum_defaults.layout = if n == 2 { "gallery" } else { "list" }.into();
+    }
+    if let Some(n) = opt("OverrideForumDefaults", "defaultSortOrder").and_then(|v| v.as_i64()) {
+        p.override_forum_defaults.sort_order = if n == 1 { "created" } else { "activity" }.into();
+    }
+    // CustomRPC profiles, TextReplace rules and CustomCommands tags live in Vencord's data store,
+    // not settings.json, so set those up in config.toml.
     // SilentMessageToggle isn't copied: in Vencord, on means "has a button"; here it silences messages.
 
     let ia = &mut cfg.plugins.ignore_activities;
@@ -137,6 +166,16 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
         "voice_messages",
         "disable_call_idle",
         "better_sessions",
+        "anonymise_file_names",
+        "auto_dnd_while_playing",
+        "custom_idle",
+        "fake_profile_themes",
+        "no_profile_themes",
+        "i_love_spam",
+        "no_blocked_messages",
+        "no_reply_mention",
+        "one_ping_per_dm",
+        "override_forum_defaults",
     ];
     Ok(ids
         .iter()
@@ -160,7 +199,8 @@ mod tests {
             "SendTimestamps":{"enabled":true,"replaceMessageContents":false},"ClearURLs":{"enabled":true},
             "IgnoreActivities":{"enabled":true,"ignoreListening":true,"listMode":1,"idsList":"1, 2",
                 "ignoredActivities":[{"id":"3","name":"x","type":0},{"id":"C:\\game.exe","name":"y","type":0}]},
-            "SilentMessageToggle":{"enabled":true}}}"#).unwrap();
+            "SilentMessageToggle":{"enabled":true},"CustomIdle":{"enabled":true,"idleTimeout":10},
+            "OverrideForumDefaults":{"enabled":true,"defaultLayout":2}}}"#).unwrap();
         let mut c = Config::default();
         let changes = import(&p, &mut c).unwrap();
         assert!(c.plugins.message_logger.enabled && !c.plugins.message_logger.ignore_self);
@@ -169,6 +209,11 @@ mod tests {
         assert!(changes.contains(&"message_logger: on".to_string()));
         assert!(c.plugins.clear_urls.enabled && !c.plugins.send_timestamps.enabled);
         assert!(!c.plugins.silent_message_toggle.enabled);
+        assert!(
+            !c.plugins.custom_idle.enabled,
+            "a 10-minute timeout isn't 'never idle'"
+        );
+        assert_eq!(c.plugins.override_forum_defaults.layout, "gallery");
         let ia = &c.plugins.ignore_activities;
         assert!(ia.enabled && ia.ignore_listening && !ia.ignore_playing);
         assert_eq!(ia.hide, ["1", "2", "3"]);

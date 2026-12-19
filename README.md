@@ -28,7 +28,9 @@ all checks passed
 - **Plugins:** NoTrack, SilentTyping, MessageLogger, FakeNitro (emoji), RelationshipNotifier,
   GameActivityToggle, Unindent, ClearURLs, SendTimestamps, SilentMessageToggle, IgnoreActivities,
   Experiments, SpotifyShareCommands, FriendsSince, MutualGroupDMs, VoiceMessages,
-  DisableCallIdle and BetterSessions, the same ideas as their Vencord namesakes. Full list, what each one
+  DisableCallIdle, BetterSessions, AnonymiseFileNames, AutoDNDWhilePlaying, CustomIdle, CustomRPC,
+  FakeProfileThemes, NoProfileThemes, iLoveSpam, NoBlockedMessages, NoReplyMention, OnePingPerDM,
+  TextReplace, CustomCommands and OverrideForumDefaults, the same ideas as their Vencord namesakes. Full list, what each one
   can and can't do from the network, and the roadmap in [docs/PLUGINS.md](docs/PLUGINS.md).
 - **Client-agnostic:** handles both gateway encodings (JSON and Erlang ETF) and every compression mode
   (zlib-stream, zstd-stream, none). Unchanged events pass through as they were sent.
@@ -116,6 +118,7 @@ Then:
 ashcord plugins                 # what's on
 ashcord enable message_logger   # or disable / toggle
 ashcord log                     # deleted and edited messages the logger saved
+ashcord theme-code ff0066 2b2d31  # About Me code for fake_profile_themes
 ashcord selftest                # check everything against the real Discord (no login)
 ```
 

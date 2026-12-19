@@ -79,6 +79,9 @@ enum Cmd {
     Disable { name: String },
     /// Flip a plugin (e.g. `ashcord toggle game_activity_toggle`).
     Toggle { name: String },
+    /// Print the invisible About Me code for profile theme colours (fake_profile_themes),
+    /// e.g. `ashcord theme-code '#ff0066' '#2b2d31'`.
+    ThemeCode { primary: String, accent: String },
     /// Copy plugin choices from Vencord / Vesktop / Equicord.
     ImportVencord { path: Option<std::path::PathBuf> },
     /// Show deleted and edited messages saved by the message logger.
@@ -230,6 +233,18 @@ fn main() -> Result<()> {
         Cmd::Enable { name } => switch(&paths, &name, Some(true)),
         Cmd::Disable { name } => switch(&paths, &name, Some(false)),
         Cmd::Toggle { name } => switch(&paths, &name, None),
+        Cmd::ThemeCode { primary, accent } => {
+            let hex = |s: &str| {
+                u32::from_str_radix(s.trim_start_matches('#'), 16)
+                    .ok()
+                    .filter(|n| *n <= 0xffffff)
+                    .with_context(|| format!("{s:?} isn't a colour like #ff0066"))
+            };
+            let code = plugins::theme_code(hex(&primary)?, hex(&accent)?);
+            println!("{code}");
+            eprintln!("Paste that line (it looks empty) at the end of your About Me.");
+            Ok(())
+        }
         Cmd::ImportVencord { path } => import(&paths, path),
         Cmd::Log { n } => show_log(&paths, n),
         Cmd::Selftest => tokio::runtime::Runtime::new()?.block_on(selftest::run(paths)),
