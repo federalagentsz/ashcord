@@ -458,7 +458,29 @@ impl Config {
             c.save(path)?;
             return Ok(c);
         }
-        Config::load(path)
+        let c = Config::load(path)?;
+        if let Err(e) = c.add_missing_plugins(path) {
+            tracing::warn!("new plugins not added to {}: {e:#}", path.display());
+        }
+        Ok(c)
+    }
+
+    /// Append the plugins that a config from an older version doesn't list yet. The rest of the file,
+    /// comments included, stays as it is.
+    fn add_missing_plugins(&self, path: &Path) -> Result<()> {
+        let text = std::fs::read_to_string(path)?;
+        let listed: toml::Table = toml::from_str(&text)?;
+        let listed = listed.get("plugins").and_then(toml::Value::as_table);
+        let mut missing = toml::Table::try_from(&self.plugins)?;
+        missing.retain(|name, _| listed.is_none_or(|l| !l.contains_key(name)));
+        if missing.is_empty() {
+            return Ok(());
+        }
+        let new = toml::Table::from_iter([("plugins".to_string(), missing.into())]);
+        let text = format!("{}\n\n{}", text.trim_end(), toml::to_string_pretty(&new)?);
+        toml::from_str::<Config>(&text)?;
+        std::fs::write(path, text)?;
+        Ok(())
     }
 
     pub fn load(path: &Path) -> Result<Config> {
@@ -520,6 +542,24 @@ pub fn host_matches(pattern: &str, host: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn adds_new_plugins_to_an_old_file() {
+        let path = std::env::temp_dir().join(format!("ashcord-old-{}.toml", std::process::id()));
+        let old =
+            "# mine\nlisten = \"127.0.0.1:1\"\n\n[plugins.message_logger]\nenabled = true # keep\n";
+        std::fs::write(&path, old).unwrap();
+        Config::load_or_init(&path).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with(old.trim_end()));
+        assert!(text.contains("\n[plugins.pin_dms]\n"));
+        let c = Config::load(&path).unwrap();
+        assert!(c.plugins.message_logger.enabled && c.listen == "127.0.0.1:1");
+        // Nothing left to add: the file isn't touched again.
+        Config::load_or_init(&path).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        std::fs::remove_file(&path).ok();
+    }
 
     #[test]
     fn host_patterns() {

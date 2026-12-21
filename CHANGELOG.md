@@ -22,6 +22,7 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
 - `dearrow`, `music_rich_presence`, `blur_nsfw`, `reveal_all_spoilers`, `image_link`, `message_latency`.
 - `review_db`, `dearrow` and `music_rich_presence` ask other services for data. They never
   use a token or API key, are off by default, and `docs/PLUGINS.md` says what each one sends.
+- After an update, new plugins are added to the end of an existing `config.toml`, switched off.
 - Fake Nitro also sends stickers from other servers, as linked images.
 - Fixed: a client with cached server data only gets what changed from Discord, so Ashcord didn't know
   those servers' emoji, names and channels. Fake Nitro then replaced a server's own emoji with links.
