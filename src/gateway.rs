@@ -270,20 +270,19 @@ where
 mod tests {
     use super::*;
     use crate::config::{Config, Paths};
-    use crate::plugins::Request as PReq;
     use crate::plugins::testing::j;
 
     /// A client and a server on either side of the real bridge: full server data is asked for, and a
     /// `/pin` reaches the client without waiting for Discord to send something.
     #[tokio::test]
-    async fn pins_a_dm_through_the_bridge() {
+    async fn pushes_an_event_through_the_bridge() {
         let dir = std::env::temp_dir().join(format!("ashcord-bridge-{}", std::process::id()));
         let paths = Paths {
             config: dir.join("config.toml"),
             data: dir.clone(),
         };
         let mut cfg = Config::default();
-        cfg.plugins.pin_dms.enabled = true;
+        cfg.plugins.message_logger.enabled = true;
         cfg.save(&paths.config).unwrap();
         let app = App::new(paths, cfg, false).unwrap();
 
@@ -318,19 +317,13 @@ mod tests {
             .unwrap();
         client.next().await.unwrap().unwrap();
 
-        let mut req = PReq {
-            method: "POST".into(),
-            route: "/channels/20/messages".into(),
-            body: Some(j(r#"{"content":"/pin"}"#)),
-            ..Default::default()
-        };
-        assert_eq!(app.on_request(&mut req), Some(200));
+        let outbox = app.account.lock().unwrap().outbox.clone();
+        outbox.push("MESSAGE_UPDATE", j(r#"{"id":"5"}"#));
         let wait = std::time::Duration::from_secs(5);
         let m = tokio::time::timeout(wait, client.next()).await.unwrap();
         let pushed = read(m.unwrap().unwrap());
-        assert_eq!(pushed.str_at(&["t"]), Some("USER_GUILD_SETTINGS_UPDATE"));
-        let o = &pushed.at(&["d", "channel_overrides"]).unwrap().as_list()[0];
-        assert_eq!(o.str_at(&["channel_id"]), Some("20"));
+        assert_eq!(pushed.str_at(&["t"]), Some("MESSAGE_UPDATE"));
+        assert_eq!(pushed.str_at(&["d", "id"]), Some("5"));
         std::fs::remove_dir_all(dir).ok();
     }
 }

@@ -1,11 +1,12 @@
 //! HTTPS requests to Discord's API (everything that isn't the gateway websocket).
 
 use crate::app::App;
+use crate::client;
 use crate::plugins::{Request as PReq, route_of};
 use crate::val::Val;
 use anyhow::{Context, Result};
 use bytes::Bytes;
-use http_body_util::{BodyExt, Empty, Full, combinators::BoxBody};
+use http_body_util::{BodyExt, Empty, Full, Limited, combinators::BoxBody};
 use hyper::body::Incoming;
 use hyper::client::conn::http1::SendRequest;
 use hyper::header::{self, HeaderMap, HeaderValue};
@@ -54,6 +55,20 @@ fn is_json(h: &HeaderMap) -> bool {
     h.get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("application/json"))
+}
+
+/// The whole body, unpacked.
+async fn read_plain(h: &HeaderMap, body: Incoming) -> Result<Bytes> {
+    let raw = body.collect().await?.to_bytes();
+    if !h
+        .get(header::CONTENT_ENCODING)
+        .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"gzip"))
+    {
+        return Ok(raw);
+    }
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(&raw[..]).read_to_end(&mut out)?;
+    Ok(Bytes::from(out))
 }
 
 /// One kept-alive HTTPS connection to the real host, opened on first use and re-opened when it drops.
@@ -129,6 +144,55 @@ async fn forward(
     let method = parts.method.as_str().to_string();
     let route = route_of(parts.uri.path());
 
+    let ours = client::active(&app.cfg());
+    if ours && let Some(what) = parts.uri.path().strip_prefix("/ashcord/") {
+        // Browsers put this on every request; no other site may read or change your pins.
+        let own = parts
+            .headers
+            .get("sec-fetch-site")
+            .is_some_and(|v| v == "same-origin");
+        return match (parts.method.as_str(), what) {
+            ("GET", "client.js") if own => {
+                let mut r = Response::new(full(client::script(&app.cfg())?));
+                r.headers_mut().insert(
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("text/javascript; charset=utf-8"),
+                );
+                r.headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                Ok(r)
+            }
+            ("PUT", "pin-dms") if own => {
+                let status = match Limited::new(body, 1 << 20).collect().await {
+                    Ok(b) => client::save_pins(&app, &b.to_bytes()),
+                    Err(_) => StatusCode::BAD_REQUEST,
+                };
+                let mut r = Response::new(empty());
+                *r.status_mut() = status;
+                Ok(r)
+            }
+            _ => {
+                let mut r = Response::new(empty());
+                *r.status_mut() = StatusCode::NOT_FOUND;
+                Ok(r)
+            }
+        };
+    }
+    let is_get = parts.method == hyper::Method::GET;
+    let is_bundle = is_get && ours && client::is_bundle(parts.uri.path(), parts.uri.query());
+    let is_page = is_get
+        && ours
+        && parts
+            .headers
+            .get(header::ACCEPT)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("text/html"));
+    if is_bundle || is_page {
+        // Otherwise Discord could answer "same as the copy you have", which may be without our changes.
+        parts.headers.remove(header::IF_NONE_MATCH);
+        parts.headers.remove(header::IF_MODIFIED_SINCE);
+    }
+
     let mut kept: Option<Bytes> = None;
     let mut stream = Some(body);
     let mut json = None;
@@ -177,11 +241,11 @@ async fn forward(
     let pq = parts
         .uri
         .path_and_query()
-        .map(|p| p.as_str().to_string())
+        .map(|p| if is_bundle { p.path() } else { p.as_str() }.to_string())
         .unwrap_or_else(|| "/".into());
     parts.uri = pq.parse()?;
     let wants_response = app.wants_response(&preq.method, &preq.route);
-    if wants_response {
+    if wants_response || is_bundle || is_page {
         parts
             .headers
             .insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip"));
@@ -191,20 +255,34 @@ async fn forward(
     let (mut rp, rb) = resp.into_parts();
     strip_hop_by_hop(&mut rp.headers);
 
+    if (is_bundle || is_page) && rp.status.is_success() {
+        let plain = read_plain(&rp.headers, rb).await?;
+        // The patterns are searched in 13 MB of code, so not on a thread that serves other requests.
+        let (plain, changed) = tokio::task::spawn_blocking(move || {
+            let text = std::str::from_utf8(&plain).ok();
+            let new = text.and_then(if is_bundle {
+                client::bundle
+            } else {
+                client::page
+            });
+            let changed = new.is_some();
+            (new.map_or(plain, Bytes::from), changed)
+        })
+        .await?;
+        rp.headers.remove(header::CONTENT_ENCODING);
+        rp.headers
+            .insert(header::CONTENT_LENGTH, HeaderValue::from(plain.len()));
+        if changed == is_page {
+            rp.headers.remove(header::ETAG);
+            rp.headers.remove(header::LAST_MODIFIED);
+            rp.headers
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        }
+        return Ok(Response::from_parts(rp, full(plain)));
+    }
+
     if wants_response && rp.status.is_success() && is_json(&rp.headers) {
-        let raw = rb.collect().await?.to_bytes();
-        let gz = rp
-            .headers
-            .get(header::CONTENT_ENCODING)
-            .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"gzip"));
-        let plain = if gz {
-            let mut out = Vec::new();
-            flate2::read::GzDecoder::new(&raw[..]).read_to_end(&mut out)?;
-            Bytes::from(out)
-        } else {
-            raw
-        };
-        let mut plain = plain;
+        let mut plain = read_plain(&rp.headers, rb).await?;
         if let Ok(j) = serde_json::from_slice(&plain) {
             let mut v = Val::from_json(j);
             if app.on_response(&preq.method, &preq.route, &mut v) {

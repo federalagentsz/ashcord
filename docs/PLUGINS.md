@@ -6,10 +6,17 @@ Ashcord can change Discord in three places. Which one a plugin needs decides whe
 |---|---|---|---|
 | **Network** | API requests, API responses, gateway events, what the client sends | any client, today's and Phoenix | live (v0.1) |
 | **Theme** | colours, fonts, spacing | Phoenix, if its themes are data files (GPUI/Zed style) | waits for Phoenix |
-| **Hooks** | the client's own code: buttons, menus, panels | Phoenix, per release | waits for Phoenix |
+| **Hooks** | the client's own code: buttons, menus, panels | today's desktop client (patched as it loads); Phoenix, per release | started: `pin_dms` |
 
 Today's Electron client already has Vencord for the theme and hook layers. Ashcord's network plugins
-work alongside it, so you can run both.
+work alongside it, so you can run both. The exception is `pin_dms`: it changes the same code as Vencord's
+PinDMs, so turn on only one of them.
+
+**How `pin_dms` changes the client:** Discord's window loads its page and code from discord.com, through
+Ashcord. While the plugin is on, Ashcord adds one script to that page and a few calls to it in Discord's
+code (`src/client.rs`, `src/client.js`). When a Discord update no longer fits, the code goes through
+untouched, you get a notification, and the sections stay away until Ashcord is updated.
+`ashcord selftest` checks the current version.
 
 ## Shipped (network layer)
 
@@ -46,7 +53,7 @@ work alongside it, so you can run both.
 | `text_replace` | TextReplace | Replaces text in messages you send, by plain or regex rules from `config.toml`. |
 | `custom_commands` | CustomCommands | A message that is exactly `/name` is replaced by the tag text you saved under that name. No arguments, no private replies. |
 | `override_forum_defaults` | OverrideForumDefaults | Forum and media channels open in the layout (`list`/`gallery`) and sort order (`activity`/`created`) you choose. |
-| `pin_dms` | PinDMs | Send `/pin` or `/unpin` in a DM or group DM to keep it in a pinned section at the top of the list. It uses the client's own "favorite DM" section, which has no button on desktop. Sorted by latest message; no categories, custom order or colours. Pins live in `config.toml`, not on your account. |
+| `pin_dms` | PinDMs | Named, coloured, collapsible sections at the top of the DM list. Right-click a DM → **Pin DMs** to make a section or add to one; right-click a section's name to edit, move or delete it. `order = "custom"` lets you move the DMs in a section too. Changes the desktop client's own code (see below). Sections live in `config.toml`, not on your account. |
 | `summaries` | Summaries | Switches on Discord's AI conversation summaries for every server. Discord makes them, so quiet servers may have none. |
 | `platform_indicators` | PlatformIndicators | Profiles get an "Online on desktop, mobile" line under About Me. Only you see it. |
 | `user_voice_show` | UserVoiceShow | Profiles get an "In voice: Lounge (Server)" line. Only you see it. |
@@ -95,7 +102,8 @@ ColorSighted, BetterRoleDot, HideMedia, IrcColors, RoleColorEverywhere,
 ServerListIndicators, ThemeAttributes, DontRoundMyTimestamps, NoSystemBadge, NoPendingCount,
 MutedServersActivityBadge, custom themes.
 
-**Hook layer (Phoenix):** everything that only changes the client's UI: ImageZoom, UnlockedAvatarZoom,
+**Hook layer:** everything that only changes the client's UI (possible in today's client the way
+`pin_dms` does it, one plugin at a time; not built yet): ImageZoom, UnlockedAvatarZoom,
 PictureInPicture, BiggerStreamPreview, AccountPanelServerProfile, ReplyTimestamp, SortFriendRequests,
 PlainFolderIcon, BetterUploadButton, VolumeBooster, SpotifyControls, BetterSettings,
 MessageClickActions, FavoriteGifSearch, GifPaste, GreetStickerPicker, AlwaysExpandRoles,

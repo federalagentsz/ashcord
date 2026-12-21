@@ -14,7 +14,10 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
   `override_forum_defaults`.
 - `ashcord theme-code <primary> <accent>` prints the invisible About Me code that
   `fake_profile_themes` (and Vencord's FakeProfileThemes) read as a profile theme.
-- And more: `pin_dms` (`/pin`, `/unpin`), `summaries`, `platform_indicators`, `user_voice_show`,
+- `pin_dms`: right-click a DM to pin it in a named, coloured, collapsible section, like Vencord's PinDMs.
+  The first plugin that changes the client's own code. `ashcord import-vencord` brings over your
+  Vencord sections, and `ashcord selftest` checks that the changes fit the current Discord.
+- And more: `summaries`, `platform_indicators`, `user_voice_show`,
   `show_timeout_duration`, `show_me_your_name`, `edit_users`, `message_link_embeds`, `view_raw` (`/raw`),
   `preview_message` (`/preview`), `server_info` (`/serverinfo`) and `vc_narrator`.
 - More commands: `media_links` (`/links`), `view_icons` (`/icon`), `permissions_viewer` (`/permissions`),

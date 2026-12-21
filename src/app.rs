@@ -88,6 +88,8 @@ impl App {
                 }
                 last = now;
                 match Config::load(&app.paths.config) {
+                    // Saved by `update_config`, which has already applied it.
+                    Ok(c) if toml::to_string(&c).ok() == toml::to_string(&*app.cfg()).ok() => {}
                     Ok(c) => {
                         // Let the next connection refresh what the old settings changed.
                         if app.gateway_active() {
@@ -101,6 +103,17 @@ impl App {
                 }
             }
         });
+    }
+
+    /// Change a setting from inside Ashcord: on disk, and in use at once.
+    pub fn update_config(&self, change: impl Fn(&mut Config)) -> Result<()> {
+        let mut in_use = self.cfg.write().unwrap();
+        // The file may have other changes that aren't loaded yet: keep them, and leave them to the reload.
+        let mut saved = Config::load(&self.paths.config)?;
+        change(&mut saved);
+        saved.save(&self.paths.config)?;
+        change(Arc::make_mut(&mut in_use));
+        Ok(())
     }
 
     fn active(&self, cfg: &Config) -> impl Iterator<Item = &dyn Plugin> {

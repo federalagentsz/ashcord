@@ -13,6 +13,7 @@ Discord, and plugins change what passes through: API calls, API answers and live
 ```text
 $ ashcord selftest
 ✓ REST: discord.com intercepted, local CA accepted, API reachable
+✓ client code: pinned DM sections fit this version of Discord
 ✓ gateway encoding=json&compress=zlib-stream: HELLO round-tripped (heartbeat 41250 ms)
 ✓ gateway encoding=etf&compress=zstd-stream: HELLO round-tripped (heartbeat 41250 ms)
 ...
@@ -32,9 +33,11 @@ all checks passed
   FakeProfileThemes, NoProfileThemes, iLoveSpam, NoBlockedMessages, NoReplyMention, OnePingPerDM,
   TextReplace, CustomCommands, OverrideForumDefaults, PinDMs, Summaries, PlatformIndicators,
   UserVoiceShow, ShowTimeoutDuration, ShowMeYourName, EditUsers (names), MessageLinkEmbeds, ViewRaw,
-  PreviewMessage, ServerInfo, VcNarrator, PermissionsViewer, ViewIcons, CallTimer, JumpToTop,   ReviewDB, Dearrow, MusicRichPresence, BlurNSFW, RevealAllSpoilers, ImageLink, MessageLatency and more,
+  PreviewMessage, ServerInfo, VcNarrator, PermissionsViewer, ViewIcons, CallTimer, JumpToTop, ReviewDB, Dearrow, MusicRichPresence, BlurNSFW, RevealAllSpoilers, ImageLink, MessageLatency and more,
   the same ideas as their Vencord namesakes. Full list, what each one can and can't do from the network,
   and the roadmap in [docs/PLUGINS.md](docs/PLUGINS.md).
+- **Pinned DM sections:** PinDMs also changes today's desktop client's own code as it loads, for named,
+  coloured sections and menus like Vencord's.
 - **Client-agnostic:** handles both gateway encodings (JSON and Erlang ETF) and every compression mode
   (zlib-stream, zstd-stream, none). Unchanged events pass through as they were sent.
 - **Live config:** switch plugins on and off without restarting anything.

@@ -126,18 +126,21 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
         text("MusicRichPresence", "scrobblerBackend").as_deref() == Some("listenbrainz");
     p.music_rich_presence.username = text("MusicRichPresence", "username").unwrap_or_default();
     p.pin_dms.enabled = on("PinDMs");
-    // Categories by account: { "<user id>": [{ "channels": ["<channel id>", …] }] }.
+    if opt("PinDMs", "pinOrder").and_then(|v| v.as_i64()) == Some(1) {
+        p.pin_dms.order = "custom".into();
+    }
+    // Categories by account. The colour is a number there.
     if let Some(all) = opt("PinDMs", "userBasedCategoryList").and_then(|v| v.as_object().cloned()) {
-        for c in all
-            .values()
-            .filter_map(Value::as_array)
-            .flatten()
-            .filter_map(|cat| cat.get("channels")?.as_array())
-            .flatten()
-            .filter_map(Value::as_str)
-        {
-            if !p.pin_dms.channels.iter().any(|x| x == c) {
-                p.pin_dms.channels.push(c.to_string());
+        for (user, mut list) in all {
+            let cats = list.as_array_mut().into_iter().flatten();
+            for c in cats.filter_map(Value::as_object_mut) {
+                let color = c.get("color").and_then(Value::as_u64).unwrap_or(0x99aab5);
+                c.insert("color".into(), format!("#{color:06x}").into());
+            }
+            let mine = p.pin_dms.categories.entry(user).or_default();
+            // Categories made in Ashcord stay.
+            if mine.is_empty() {
+                *mine = serde_json::from_value(list).unwrap_or_default();
             }
         }
     }
@@ -292,7 +295,7 @@ mod tests {
             "IgnoreActivities":{"enabled":true,"ignoreListening":true,"listMode":1,"idsList":"1, 2",
                 "ignoredActivities":[{"id":"3","name":"x","type":0},{"id":"C:\\game.exe","name":"y","type":0}]},
             "SilentMessageToggle":{"enabled":true},"CustomIdle":{"enabled":true,"idleTimeout":10},
-            "PinDMs":{"enabled":true,"userBasedCategoryList":{"1":[{"id":"a","name":"x","channels":["20","21"]}]}},
+            "PinDMs":{"enabled":true,"userBasedCategoryList":{"1":[{"id":"a","name":"x","color":1752220,"channels":["20","21"]}]}},
             "EditUsers":{"enabled":true,"users":{"2":{"username":"Dentist"},"3":{"username":""}}},
             "ShowMeYourName":{"enabled":true,"mode":"nick"},
             "VoiceDownload":{"enabled":true},
@@ -311,7 +314,9 @@ mod tests {
             "a 10-minute timeout isn't 'never idle'"
         );
         assert_eq!(c.plugins.override_forum_defaults.layout, "gallery");
-        assert_eq!(c.plugins.pin_dms.channels, ["20", "21"]);
+        let pins = &c.plugins.pin_dms.categories["1"][0];
+        assert_eq!(pins.channels, ["20", "21"]);
+        assert_eq!((pins.name.as_str(), pins.color.as_str()), ("x", "#1abc9c"));
         assert_eq!(c.plugins.edit_users.names.len(), 1);
         assert!(!c.plugins.show_me_your_name.enabled);
         assert!(c.plugins.media_links.enabled);

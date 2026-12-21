@@ -56,8 +56,30 @@ async fn via_proxy(
         .await?)
 }
 
+/// `GET https://discord.com{path}` through the proxy.
+async fn get(proxy: &str, only_ca: Arc<rustls::ClientConfig>, path: &str) -> Result<String> {
+    let tls = via_proxy(proxy, "discord.com", only_ca).await?;
+    let (mut tx, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tls)).await?;
+    tokio::spawn(conn);
+    let req = hyper::Request::get(path)
+        .header("host", "discord.com")
+        .header("user-agent", "Ashcord selftest")
+        .header("accept", "text/html, */*")
+        .body(crate::rest::empty())?;
+    let r = tx.send_request(req).await?;
+    let status = r.status();
+    let body = r.into_body().collect().await?.to_bytes();
+    let body = String::from_utf8_lossy(&body).into_owned();
+    if !status.is_success() {
+        bail!("HTTP {status}: {body}");
+    }
+    Ok(body)
+}
+
 pub async fn run(paths: Paths) -> Result<()> {
-    let app = App::new(paths, Config::default(), true)?;
+    let mut cfg = Config::default();
+    cfg.plugins.pin_dms.enabled = true;
+    let app = App::new(paths, cfg, true)?;
     let listener = crate::proxy::bind("127.0.0.1:0").await?;
     let addr = listener.local_addr()?.to_string();
     tokio::spawn(crate::proxy::serve(app.clone(), listener));
@@ -76,18 +98,9 @@ pub async fn run(paths: Paths) -> Result<()> {
 
     // REST through the proxy.
     let rest = async {
-        let tls = via_proxy(&addr, "discord.com", only_ca.clone()).await?;
-        let (mut tx, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tls)).await?;
-        tokio::spawn(conn);
-        let req = hyper::Request::get("/api/v10/gateway")
-            .header("host", "discord.com")
-            .header("user-agent", "Ashcord selftest")
-            .body(crate::rest::empty())?;
-        let r = tx.send_request(req).await?;
-        let status = r.status();
-        let body = r.into_body().collect().await?.to_bytes();
-        if !status.is_success() || !body.windows(6).any(|w| w == b"wss://") {
-            bail!("HTTP {status}: {}", String::from_utf8_lossy(&body));
+        let body = get(&addr, only_ca.clone(), "/api/v10/gateway").await?;
+        if !body.contains("wss://") {
+            bail!("unexpected answer: {body}");
         }
         anyhow::Ok(())
     };
@@ -100,6 +113,31 @@ pub async fn run(paths: Paths) -> Result<()> {
         Err(_) => {
             failed += 1;
             println!("✗ REST: timed out")
+        }
+    }
+
+    // The client's code: do the changes for pin_dms fit the version Discord serves now?
+    let code = async {
+        let page = get(&addr, only_ca.clone(), "/app").await?;
+        let bundle = page
+            .split('"')
+            .find(|s| s.starts_with("/assets/web.") && s.contains("?ashcord="))
+            .context("Discord's page has no main bundle")?;
+        let js = get(&addr, only_ca.clone(), bundle).await?;
+        if !js.contains("window.ashcord") {
+            bail!("Discord changed its code, so pinned DM sections won't show");
+        }
+        anyhow::Ok(())
+    };
+    match tokio::time::timeout(Duration::from_secs(60), code).await {
+        Ok(Ok(())) => println!("✓ client code: pinned DM sections fit this version of Discord"),
+        Ok(Err(e)) => {
+            failed += 1;
+            println!("✗ client code: {e:#}")
+        }
+        Err(_) => {
+            failed += 1;
+            println!("✗ client code: timed out")
         }
     }
 

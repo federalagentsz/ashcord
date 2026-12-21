@@ -195,7 +195,7 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(no_reply_mention::NoReplyMention),
         Box::new(one_ping_per_dm::OnePingPerDm::default()),
         // Before the plugins that rewrite what you send: these commands never go out.
-        Box::new(pin_dms::PinDms::default()),
+        Box::new(pin_dms::PinDms),
         Box::new(jump_to_top::JumpToTop),
         Box::new(call_timer::CallTimer::default()),
         Box::new(media_links::MediaLinks),

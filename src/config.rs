@@ -2,6 +2,7 @@
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -117,11 +118,39 @@ pub struct Music {
     pub username: String,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PinDms {
     pub enabled: bool,
-    /// Channel IDs of the pinned DMs. `/pin` and `/unpin` in a DM change this list.
+    /// Order of the DMs in a category: "last_message" or "custom" (move them from their menu).
+    pub order: String,
+    /// DMs pinned by the old `/pin` command. They go into a category the first time Discord loads.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub channels: Vec<String>,
+    /// Your categories, by account ID.
+    pub categories: BTreeMap<String, Vec<PinCategory>>,
+}
+
+impl Default for PinDms {
+    fn default() -> Self {
+        PinDms {
+            enabled: false,
+            order: "last_message".into(),
+            channels: Vec::new(),
+            categories: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PinCategory {
+    pub id: String,
+    pub name: String,
+    /// "#rrggbb"
+    pub color: String,
+    pub collapsed: bool,
+    /// Channel IDs.
     pub channels: Vec<String>,
 }
 
@@ -147,7 +176,7 @@ impl Default for ShowMeYourName {
 pub struct EditUsers {
     pub enabled: bool,
     /// User ID → the name you want to see.
-    pub names: std::collections::BTreeMap<String, String>,
+    pub names: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -226,7 +255,7 @@ pub struct ReplaceRule {
 pub struct CustomCommands {
     pub enabled: bool,
     /// `/name` → text. Sending exactly `/name` sends the text instead.
-    pub tags: std::collections::BTreeMap<String, String>,
+    pub tags: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

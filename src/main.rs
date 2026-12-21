@@ -5,6 +5,7 @@
 
 mod app;
 mod ca;
+mod client;
 mod codec;
 mod config;
 #[cfg(target_os = "linux")]
