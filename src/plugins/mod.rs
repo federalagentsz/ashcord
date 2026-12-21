@@ -8,10 +8,13 @@ use crate::val::Val;
 mod anonymise_file_names;
 mod auto_dnd_while_playing;
 mod better_sessions;
+mod blur_nsfw;
+mod call_timer;
 mod clear_urls;
 mod custom_commands;
 mod custom_idle;
 mod custom_rpc;
+mod dearrow;
 mod disable_call_idle;
 mod edit_users;
 mod experiments;
@@ -21,8 +24,13 @@ mod friends_since;
 mod game_activity;
 mod i_love_spam;
 mod ignore_activities;
+mod image_link;
+mod jump_to_top;
+mod media_links;
+mod message_latency;
 mod message_link_embeds;
 mod message_logger;
+pub mod music_rich_presence;
 mod mutual_group_dms;
 mod no_blocked_messages;
 mod no_profile_themes;
@@ -30,10 +38,13 @@ mod no_reply_mention;
 mod no_track;
 mod one_ping_per_dm;
 mod override_forum_defaults;
+mod permissions_viewer;
 mod pin_dms;
 mod platform_indicators;
 mod preview_message;
 mod relationship_notifier;
+mod reveal_all_spoilers;
+mod review_db;
 mod send_timestamps;
 mod server_info;
 mod show_me_your_name;
@@ -46,6 +57,7 @@ mod text_replace;
 mod unindent;
 mod user_voice_show;
 mod vc_narrator;
+mod view_icons;
 mod view_raw;
 mod voice_messages;
 
@@ -57,7 +69,11 @@ pub struct Cx<'a> {
     pub paths: &'a Paths,
 }
 
+/// Text that takes a while to get (from another service).
+pub type Later = std::pin::Pin<Box<dyn Future<Output = String> + Send>>;
+
 /// A REST request on its way to Discord. `route` is the path without the `/api/vN` prefix.
+#[derive(Default)]
 pub struct Request {
     pub method: String,
     pub route: String,
@@ -65,6 +81,8 @@ pub struct Request {
     pub body_changed: bool,
     /// The answer to give with the status `on_request` returns (none = an empty answer).
     pub reply: Option<Val>,
+    /// Waited for, then put in `reply` as its text.
+    pub later: Option<Later>,
 }
 
 /// One server → client gateway payload. Plugins may change it, add payloads after it, or drop it.
@@ -110,6 +128,10 @@ pub trait Plugin: Send + Sync {
     fn uses_gateway(&self) -> bool {
         false
     }
+    /// Whether this plugin looks up messages with [`Account::seen`].
+    fn needs_messages(&self) -> bool {
+        false
+    }
     /// Whether the request body (JSON) is needed for this route.
     fn wants_request(&self, _method: &str, _route: &str) -> bool {
         false
@@ -138,10 +160,16 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(silent_typing::SilentTyping),
         // Before the plugins that hide games, so it still sees them.
         Box::new(auto_dnd_while_playing::AutoDndWhilePlaying),
-        // Before message_logger, which adds notes to the text of messages.
         Box::new(view_raw::ViewRaw),
+        Box::new(blur_nsfw::BlurNsfw),
+        // After blur_nsfw: with both on, spoilers are open.
+        Box::new(reveal_all_spoilers::RevealAllSpoilers),
+        Box::new(image_link::ImageLink),
         Box::new(message_link_embeds::MessageLinkEmbeds),
         Box::new(message_logger::MessageLogger::default()),
+        // After message_logger, so it doesn't log the added line.
+        Box::new(message_latency::MessageLatency),
+        Box::new(dearrow::Dearrow::default()),
         Box::new(fake_nitro::FakeNitro),
         Box::new(relationship_notifier::RelationshipNotifier),
         Box::new(game_activity::GameActivityToggle),
@@ -159,6 +187,7 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(better_sessions::BetterSessions),
         Box::new(custom_idle::CustomIdle::default()),
         Box::new(custom_rpc::CustomRpc),
+        Box::new(music_rich_presence::MusicRichPresence),
         Box::new(fake_profile_themes::FakeProfileThemes),
         Box::new(no_profile_themes::NoProfileThemes),
         Box::new(i_love_spam::ILoveSpam),
@@ -167,6 +196,12 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(one_ping_per_dm::OnePingPerDm::default()),
         // Before the plugins that rewrite what you send: these commands never go out.
         Box::new(pin_dms::PinDms::default()),
+        Box::new(jump_to_top::JumpToTop),
+        Box::new(call_timer::CallTimer::default()),
+        Box::new(media_links::MediaLinks),
+        Box::new(view_icons::ViewIcons::default()),
+        Box::new(permissions_viewer::PermissionsViewer::default()),
+        Box::new(review_db::ReviewDb),
         Box::new(server_info::ServerInfo),
         Box::new(summaries::Summaries),
         Box::new(platform_indicators::PlatformIndicators::default()),
@@ -228,6 +263,35 @@ pub fn reply(req: &mut Request, channel: u64, text: &str) -> Option<u16> {
         "mention_everyone": false, "pinned": false, "tts": false,
     })));
     Some(200)
+}
+
+/// The message that a command was sent as a reply to, or what to tell the user.
+pub fn replied<'a>(account: &'a Account, req: &Request) -> Result<&'a Val, &'static str> {
+    let id = req
+        .body
+        .as_ref()
+        .and_then(|b| b.id_at(&["message_reference", "message_id"]))
+        .ok_or("Send this as a reply to a message.")?;
+    account
+        .seen(id)
+        .ok_or("Ashcord hasn't seen that message. Press Ctrl+R, open the channel and try again.")
+}
+
+/// Who a command is about: a mention or user ID after it, or the author of the message it replies to.
+pub fn target_user(account: &Account, req: &Request, args: &str) -> Option<u64> {
+    let id = args
+        .trim_start_matches(['<', '@', '!'])
+        .trim_end_matches('>');
+    id.parse()
+        .ok()
+        .or_else(|| replied(account, req).ok()?.id_at(&["author", "id"]))
+}
+
+/// The message in a new-message or edit event.
+pub fn event_message(d: &mut Dispatch) -> Option<&mut Val> {
+    matches!(d.event(), Some("MESSAGE_CREATE" | "MESSAGE_UPDATE"))
+        .then(|| d.data())
+        .flatten()
 }
 
 const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
@@ -352,9 +416,25 @@ pub mod testing {
                 (d.event().map(str::to_string), d.payload.get("d").cloned())
             {
                 self.account.track(&t, &data);
+                if t.starts_with("MESSAGE_") {
+                    self.account.see(&data);
+                }
             }
             p.on_dispatch(&mut self.cx(), &mut d);
             d
+        }
+        /// Send `text` in channel 11 as a reply to message 500, and get the plugin's local answer.
+        pub fn command(&mut self, p: &dyn Plugin, text: &str) -> Option<String> {
+            let mut req = Request {
+                method: "POST".into(),
+                route: "/channels/11/messages".into(),
+                body: Some(Val::from_json(serde_json::json!({
+                    "content": text, "message_reference": {"message_id": "500"},
+                }))),
+                ..Default::default()
+            };
+            p.on_request(&mut self.cx(), &mut req)?;
+            Some(req.reply?.str_at(&["content"])?.to_string())
         }
     }
 }

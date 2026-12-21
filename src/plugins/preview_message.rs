@@ -44,8 +44,7 @@ mod tests {
                 method: "POST".into(),
                 route: "/channels/11/messages".into(),
                 body: Some(j(&format!(r#"{{"content":"{text}"}}"#))),
-                body_changed: false,
-                reply: None,
+                ..Default::default()
             };
             PreviewMessage.on_request(&mut w.cx(), &mut req)?;
             Some(req.reply?.str_at(&["content"])?.to_string())

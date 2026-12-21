@@ -32,8 +32,9 @@ all checks passed
   FakeProfileThemes, NoProfileThemes, iLoveSpam, NoBlockedMessages, NoReplyMention, OnePingPerDM,
   TextReplace, CustomCommands, OverrideForumDefaults, PinDMs, Summaries, PlatformIndicators,
   UserVoiceShow, ShowTimeoutDuration, ShowMeYourName, EditUsers (names), MessageLinkEmbeds, ViewRaw,
-  PreviewMessage, ServerInfo and VcNarrator, the same ideas as their Vencord namesakes. Full list, what
-  each one can and can't do from the network, and the roadmap in [docs/PLUGINS.md](docs/PLUGINS.md).
+  PreviewMessage, ServerInfo, VcNarrator, PermissionsViewer, ViewIcons, CallTimer, JumpToTop,   ReviewDB, Dearrow, MusicRichPresence, BlurNSFW, RevealAllSpoilers, ImageLink, MessageLatency and more,
+  the same ideas as their Vencord namesakes. Full list, what each one can and can't do from the network,
+  and the roadmap in [docs/PLUGINS.md](docs/PLUGINS.md).
 - **Client-agnostic:** handles both gateway encodings (JSON and Erlang ETF) and every compression mode
   (zlib-stream, zstd-stream, none). Unchanged events pass through as they were sent.
 - **Live config:** switch plugins on and off without restarting anything.

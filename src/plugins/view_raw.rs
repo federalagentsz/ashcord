@@ -1,24 +1,18 @@
 //! See what someone really typed (Vencord: ViewRaw). Reply to a message with `/raw` and you get its text
 //! in a code block that only you can see. Vencord has a button and also shows the message's data.
 
-use super::{
-    Cx, Dispatch, Info, Plugin, Request, command, is_history, message_route_channel, reply,
-};
+use super::{Cx, Info, Plugin, Request, command, message_route_channel, replied, reply};
 use crate::config::Config;
-use crate::val::Val;
 
 pub struct ViewRaw;
 
 fn raw(cx: &Cx, req: &Request) -> String {
-    let Some(id) = req
-        .body
-        .as_ref()
-        .and_then(|b| b.id_at(&["message_reference", "message_id"]))
-    else {
-        return "Reply to a message with `/raw` to see its text as it was typed.".into();
+    let msg = match replied(cx.account, req) {
+        Ok(m) => m,
+        Err(e) => return e.into(),
     };
-    match cx.account.seen(id).and_then(|m| m.str_at(&["content"])) {
-        Some("") => "That message has no text.".into(),
+    match msg.str_at(&["content"]) {
+        None | Some("") => "That message has no text.".into(),
         Some(text) => {
             // A zero-width space keeps code blocks in the message from closing this one.
             let text: String = text
@@ -27,9 +21,6 @@ fn raw(cx: &Cx, req: &Request) -> String {
                 .take(3900)
                 .collect();
             format!("```\n{text}\n```")
-        }
-        None => {
-            "Ashcord hasn't seen that message. Press Ctrl+R, open the channel and try again.".into()
         }
     }
 }
@@ -48,23 +39,8 @@ impl Plugin for ViewRaw {
     fn uses_gateway(&self) -> bool {
         true
     }
-    fn on_dispatch(&self, cx: &mut Cx, d: &mut Dispatch) {
-        if matches!(d.event(), Some("MESSAGE_CREATE" | "MESSAGE_UPDATE"))
-            && let Some(m) = d.data()
-        {
-            cx.account.see(m);
-        }
-    }
-    fn wants_response(&self, method: &str, route: &str) -> bool {
-        is_history(method, route)
-    }
-    fn on_response(&self, cx: &mut Cx, method: &str, route: &str, body: &mut Val) -> bool {
-        if is_history(method, route) {
-            for m in body.as_list() {
-                cx.account.see(m);
-            }
-        }
-        false
+    fn needs_messages(&self) -> bool {
+        true
     }
     fn wants_request(&self, method: &str, route: &str) -> bool {
         method == "POST" && message_route_channel(route).is_some()
@@ -80,20 +56,20 @@ impl Plugin for ViewRaw {
 mod tests {
     use super::*;
     use crate::plugins::testing::{World, j};
+    use crate::val::Val;
 
     #[test]
     fn shows_the_text_of_the_message_replied_to() {
         let mut w = World::new();
-        let mut page = j(r#"[{"id":"500","content":"**hi** ```x```"}]"#);
-        ViewRaw.on_response(&mut w.cx(), "GET", "/channels/11/messages", &mut page);
+        w.account
+            .see(&j(r#"{"id":"500","content":"**hi** ```x```"}"#));
         let mut req = Request {
             method: "POST".into(),
             route: "/channels/11/messages".into(),
             body: Some(j(
                 r#"{"content":"/raw","nonce":"7","message_reference":{"message_id":"500"}}"#,
             )),
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         };
         assert_eq!(ViewRaw.on_request(&mut w.cx(), &mut req), Some(200));
         let r = req.reply.unwrap();

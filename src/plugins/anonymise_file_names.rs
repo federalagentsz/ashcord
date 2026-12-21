@@ -98,8 +98,7 @@ mod tests {
             body: Some(j(
                 r#"{"attachments":[{"id":"0","filename":"secret.png","uploaded_filename":"u/secret.png"},{"id":"5","filename":"old.png"}]}"#,
             )),
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         };
         AnonymiseFileNames.on_request(&mut w.cx(), &mut req);
         let b = req.body.unwrap();

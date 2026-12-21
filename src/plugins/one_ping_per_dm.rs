@@ -102,8 +102,7 @@ mod tests {
             method: "POST".into(),
             route: "/channels/50/messages/9/ack".into(),
             body: None,
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         };
         p.on_request(&mut w.cx(), &mut ack);
         assert!(!w.dispatch(&p, MSG).changed);

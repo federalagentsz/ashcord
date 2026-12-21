@@ -109,15 +109,9 @@ impl PinDms {
         let Some(original) = original.as_ref() else {
             return "Saved. Press Ctrl+R to see the change.".into();
         };
-        cx.account.outbox.push(Val::Map(vec![
-            (Val::Str("op".into()), Val::Int(0)),
-            (
-                Val::Str("t".into()),
-                Val::Str("USER_GUILD_SETTINGS_UPDATE".into()),
-            ),
-            (Val::Str("s".into()), Val::Null),
-            (Val::Str("d".into()), with_pins(original, &pins)),
-        ]));
+        cx.account
+            .outbox
+            .push("USER_GUILD_SETTINGS_UPDATE", with_pins(original, &pins));
         match (pin, has_flag(original, channel)) {
             (true, _) => "📌 Pinned.".into(),
             (false, false) => "Unpinned.".into(),
@@ -185,8 +179,7 @@ mod tests {
             method: "POST".into(),
             route: format!("/channels/{channel}/messages"),
             body: Some(j(&format!(r#"{{"content":"{text}","nonce":"5"}}"#))),
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         };
         match p.on_request(&mut w.cx(), &mut req) {
             Some(200) => req.reply.unwrap().str_at(&["content"]).unwrap().into(),
@@ -222,12 +215,12 @@ mod tests {
 
         assert_eq!(send(&mut w, &p, 21, "/pinned?"), "sent");
         assert!(send(&mut w, &p, 11, "/pin").contains("Only DMs"));
-        assert!(w.account.outbox.is_empty());
+        assert!(w.account.outbox.take().is_empty());
 
         // Two in a row, before the config reload: both count, and the client hears at once.
         assert!(send(&mut w, &p, 21, "/pin").contains("Pinned"));
         assert_eq!(send(&mut w, &p, 20, "/unpin"), "Unpinned.");
-        let last = w.account.outbox.pop().unwrap();
+        let last = w.account.outbox.take().pop().unwrap();
         let d = last.get("d").unwrap();
         assert!(has_flag(d, 21) && !has_flag(d, 20));
         assert_eq!(

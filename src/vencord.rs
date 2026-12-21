@@ -97,6 +97,34 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
             }
         }
     }
+    p.blur_nsfw.enabled = on("BlurNSFW");
+    p.image_link.enabled = on("ImageLink");
+    p.jump_to_top.enabled = on("JumpToTop");
+    p.call_timer.enabled = on("CallTimer");
+    p.media_links.enabled = [
+        "VoiceDownload",
+        "CopyStickerLinks",
+        "CopyEmojiMarkdown",
+        "ImageFilename",
+        "ReverseImageSearch",
+    ]
+    .into_iter()
+    .any(on);
+    p.view_icons.enabled = on("ViewIcons") || on("CopyUserURLs");
+    p.permissions_viewer.enabled = on("PermissionsViewer");
+    p.review_db.enabled = on("ReviewDB");
+    p.dearrow.enabled = on("Dearrow");
+    p.message_latency.enabled = on("MessageLatency");
+    p.music_rich_presence.enabled = on("MusicRichPresence");
+    // Not RevealAllSpoilers: in Vencord it opens spoilers when you click one, in Ashcord always.
+    if let Some(n) = opt("MessageLatency", "latency").and_then(|v| v.as_u64()) {
+        p.message_latency.seconds = n as u32;
+    }
+    let text = |name: &str, key: &str| opt(name, key)?.as_str().map(str::to_string);
+    // Only ListenBrainz: Last.fm needs an API key, and Ashcord doesn't take keys.
+    p.music_rich_presence.enabled &=
+        text("MusicRichPresence", "scrobblerBackend").as_deref() == Some("listenbrainz");
+    p.music_rich_presence.username = text("MusicRichPresence", "username").unwrap_or_default();
     p.pin_dms.enabled = on("PinDMs");
     // Categories by account: { "<user id>": [{ "channels": ["<channel id>", …] }] }.
     if let Some(all) = opt("PinDMs", "userBasedCategoryList").and_then(|v| v.as_object().cloned()) {
@@ -229,6 +257,17 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
         "preview_message",
         "server_info",
         "vc_narrator",
+        "blur_nsfw",
+        "image_link",
+        "message_latency",
+        "jump_to_top",
+        "call_timer",
+        "media_links",
+        "view_icons",
+        "permissions_viewer",
+        "review_db",
+        "dearrow",
+        "music_rich_presence",
     ];
     Ok(ids
         .iter()
@@ -256,6 +295,8 @@ mod tests {
             "PinDMs":{"enabled":true,"userBasedCategoryList":{"1":[{"id":"a","name":"x","channels":["20","21"]}]}},
             "EditUsers":{"enabled":true,"users":{"2":{"username":"Dentist"},"3":{"username":""}}},
             "ShowMeYourName":{"enabled":true,"mode":"nick"},
+            "VoiceDownload":{"enabled":true},
+            "MusicRichPresence":{"enabled":true,"scrobblerBackend":"listenbrainz","username":"me","apiKey":"secret"},
             "OverrideForumDefaults":{"enabled":true,"defaultLayout":2}}}"#).unwrap();
         let mut c = Config::default();
         let changes = import(&p, &mut c).unwrap();
@@ -273,6 +314,10 @@ mod tests {
         assert_eq!(c.plugins.pin_dms.channels, ["20", "21"]);
         assert_eq!(c.plugins.edit_users.names.len(), 1);
         assert!(!c.plugins.show_me_your_name.enabled);
+        assert!(c.plugins.media_links.enabled);
+        assert!(c.plugins.music_rich_presence.enabled);
+        assert_eq!(c.plugins.music_rich_presence.username, "me");
+        assert!(!format!("{c:?}").contains("secret"), "keys stay in Vencord");
         let ia = &c.plugins.ignore_activities;
         assert!(ia.enabled && ia.ignore_listening && !ia.ignore_playing);
         assert_eq!(ia.hide, ["1", "2", "3"]);

@@ -25,6 +25,7 @@ mod tray_linux;
 mod trust;
 mod val;
 mod vencord;
+mod web;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -322,7 +323,7 @@ async fn run(
     let cfg = Config::load_or_init(&paths.config)?;
     let listen = cfg.listen.clone();
     let app = app::App::new(paths, cfg, false)?;
-    app.spawn_reloader();
+    app.spawn_background();
     let listener = proxy::bind(&listen)
         .await
         .with_context(|| format!("listening on {listen}"))?;

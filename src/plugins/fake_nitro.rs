@@ -169,8 +169,7 @@ mod tests {
             body: Some(crate::plugins::testing::j(
                 r#"{"content":"","sticker_ids":["70","71","72","749054660769218631"]}"#,
             )),
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         };
         FakeNitro.on_request(&mut w.cx(), &mut req);
         let b = req.body.unwrap();
@@ -202,8 +201,7 @@ mod tests {
             body: Some(crate::plugins::testing::j(
                 r#"{"content":"<:ember:111111> <:other:999999>","nonce":"1"}"#,
             )),
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         };
         FakeNitro.on_request(&mut w.cx(), &mut req);
         assert!(req.body_changed);
@@ -217,8 +215,7 @@ mod tests {
             body: Some(crate::plugins::testing::j(
                 r#"{"content":"<:other:999999>"}"#,
             )),
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         };
         FakeNitro.on_request(&mut w.cx(), &mut req);
         assert!(!req.body_changed);

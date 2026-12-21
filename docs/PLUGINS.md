@@ -58,8 +58,20 @@ work alongside it, so you can run both.
 | `preview_message` | PreviewMessage | `/preview your text` shows how the message will look, only to you. Attachments aren't included. |
 | `server_info` | ServerInfo, MemberCount | `/serverinfo` in a server channel lists its owner, age, members (and how many are online), boosts, emoji and stickers. |
 | `vc_narrator` | VcNarrator | Says out loud who joins, leaves or moves in your voice channel, with the system's voice (Linux needs `spd-say` or `espeak`). The spoken texts, voice and speed can't be changed, and it doesn't announce muting. |
+| `media_links` | VoiceDownload, CopyStickerLinks, CopyEmojiMarkdown, ImageFilename, ReverseImageSearch | Reply to a message with `/links` for links to its files by name (voice messages too), stickers and emoji, plus image search links for its pictures. |
+| `view_icons` | ViewIcons, CopyUserURLs | `/icon @someone` (or as a reply) gives their full-size avatar, banner and profile link; `/icon` gives the server's. A banner only shows once you've opened that profile. |
+| `permissions_viewer` | PermissionsViewer | `/permissions @someone` lists their roles and what they may do in this channel; on its own, yours. Works for people whose roles your client has loaded. |
+| `call_timer` | CallTimer | `/calltime` says since when you've been in the call. |
+| `jump_to_top` | JumpToTop | `/top` gives a link to the channel's first message. |
+| `review_db` | ReviewDB | `/reviews @someone` shows their latest reviews. Their user ID goes to ReviewDB. Reading only. |
+| `dearrow` | Dearrow | YouTube previews get the titles people suggest on DeArrow. The video's ID goes to `sponsor.ajay.app`. Thumbnails aren't changed. |
+| `music_rich_presence` | MusicRichPresence | Your status shows the song you play, from ListenBrainz (`username`). Not Last.fm, which needs an API key. No album art or links. |
+| `blur_nsfw` | BlurNSFW | Uploads in age-restricted channels and their threads are blurred until you click them. Pictures from links aren't. |
+| `reveal_all_spoilers` | RevealAllSpoilers | Other people's spoilers are always open. In Vencord they open when you Ctrl+click one, so `import-vencord` doesn't switch this on. |
+| `image_link` | ImageLink | Messages that are only an image link still show the link (not your own). |
+| `message_latency` | MessageLatency | A small line under messages that took 2 seconds (`seconds`) or more to send. Only on messages that arrive while you're online. |
 
-The `/commands` above are answered by Ashcord and never sent. If a bot on that server has a command of
+The `/commands` above are answered by Ashcord and never sent to Discord. If a bot on that server has a command of
 the same name, your client may pick the bot's instead.
 
 After you switch a plugin on or off, press Ctrl+R in Discord: the ones that change server data, profiles
@@ -70,33 +82,35 @@ or names apply to what your client loads from then on.
 **Network layer, doable but not built:** petpet as an `ashcord` command, Fake Nitro stream
 quality. FriendInvites, NewGuildSettings, PauseInvitesForever, ValidReply and
 ValidUser all need Ashcord to call Discord's API with your token on its own, which it deliberately
-never does; they'd need that rule relaxed first. Translate, MusicRichPresence, AppleMusicRichPresence,
-Dearrow, USRBG, Decor and ReviewDB need an outside service (a translator, a music player, a third-party
-database) and would be separate integrations.
+never does; they'd need that rule relaxed first. AppleMusicRichPresence would have to read the Music app
+on a Mac.
+
+Translate needs an API key for any translator that allows this use, and Ashcord doesn't take keys.
+
+USRBG and Decor can't work from here: the client loads their pictures itself, from image servers that
+Ashcord's certificate leaves alone on purpose.
 
 **Theme layer (Phoenix):** FixDiscordCss, FixCodeblockGap, ShikiCodeblocks, NoMosaic, ClientTheme,
-ColorSighted, BetterRoleDot, BlurNSFW, HideMedia, IrcColors, RoleColorEverywhere,
+ColorSighted, BetterRoleDot, HideMedia, IrcColors, RoleColorEverywhere,
 ServerListIndicators, ThemeAttributes, DontRoundMyTimestamps, NoSystemBadge, NoPendingCount,
 MutedServersActivityBadge, custom themes.
 
-**Hook layer (Phoenix):** everything that only changes the client's UI: PermissionsViewer, ViewIcons,
-ImageZoom, UnlockedAvatarZoom, PictureInPicture, BiggerStreamPreview, CallTimer,
-AccountPanelServerProfile, ReplyTimestamp, SortFriendRequests, PlainFolderIcon, BetterUploadButton,
-VoiceDownload, VolumeBooster, SpotifyControls, BetterSettings, MessageClickActions, FavoriteGifSearch,
-GifPaste, GreetStickerPicker, AlwaysExpandRoles, ForceOwnerCrown, FullUserInChatbox, MentionAvatars,
-TypingIndicator, TypingTweaks, NoTypingAnimation, ShowHiddenThings, ImplicitRelationships, OpenInApp,
-NoF1, BetterGifAltText, PermissionFreeWill, AddAttachments, AlwaysAnimate, AlwaysTrust, BetterFolders,
-BetterGifPicker, BetterNotesBox, BetterRoleContext, BetterSearch, CharacterCounter, CopyEmojiMarkdown,
-CopyFileContents, CopyStickerLinks, CopyUserURLs, CtrlEnterSend, DirectFileDownload, ExpressionManager,
-FavoriteEmojiFirst, FullSearchContext, ImageFilename, ImageLink, JumpToTop, KeepCurrentChannel,
-LoadingQuotes, MessageLatency, MoreQuickReactions, NoMaskedUrlPaste, NoMiddleClickPaste,
-NoOnboardingDelay, NoServerEmojis, NotificationVolume, NoUnblockToJump, oneko, QuickMention, QuickReply,
-ReadAllNotificationsButton, ReplaceGoogleSearch, RevealAllSpoilers, ReverseImageSearch,
-SecretRingToneEnabler, ShowAllMessageButtons, ShowConnections, StickerPaste, StreamerModeOnStream,
-SuperReactionTweaks, UnsuppressEmbeds, UserMessagesPronouns, VoiceChatDoubleClick, WhoReacted,
-XSOverlay; and the UI halves of the plugins above (the SendTimestamps picker, the VoiceMessages
-recorder, the DM-call idle kick, the BetterSessions Devices page, the CustomRPC and TextReplace settings
-pages).
+**Hook layer (Phoenix):** everything that only changes the client's UI: ImageZoom, UnlockedAvatarZoom,
+PictureInPicture, BiggerStreamPreview, AccountPanelServerProfile, ReplyTimestamp, SortFriendRequests,
+PlainFolderIcon, BetterUploadButton, VolumeBooster, SpotifyControls, BetterSettings,
+MessageClickActions, FavoriteGifSearch, GifPaste, GreetStickerPicker, AlwaysExpandRoles,
+ForceOwnerCrown, FullUserInChatbox, MentionAvatars, TypingIndicator, TypingTweaks, NoTypingAnimation,
+ShowHiddenThings, ImplicitRelationships, OpenInApp, NoF1, BetterGifAltText, PermissionFreeWill,
+AddAttachments, AlwaysAnimate, AlwaysTrust, BetterFolders, BetterGifPicker, BetterNotesBox,
+BetterRoleContext, BetterSearch, CharacterCounter, CopyFileContents, CtrlEnterSend, DirectFileDownload,
+ExpressionManager, FavoriteEmojiFirst, FullSearchContext, KeepCurrentChannel, LoadingQuotes,
+MoreQuickReactions, NoMaskedUrlPaste, NoMiddleClickPaste, NoOnboardingDelay, NoServerEmojis,
+NotificationVolume, NoUnblockToJump, oneko, QuickMention, QuickReply, ReadAllNotificationsButton,
+ReplaceGoogleSearch, SecretRingToneEnabler, ShowAllMessageButtons, ShowConnections, StickerPaste,
+StreamerModeOnStream, SuperReactionTweaks, UnsuppressEmbeds, UserMessagesPronouns, VoiceChatDoubleClick,
+WhoReacted, XSOverlay; and the UI halves of the plugins above (the SendTimestamps picker, the
+VoiceMessages recorder, the DM-call idle kick, the BetterSessions Devices page, the CustomRPC and
+TextReplace settings pages).
 
 These were looked at for a network-level version and don't have a sound one. ShowHiddenThings and
 PermissionFreeWill would need fake permissions, which make the client attempt actions Discord then

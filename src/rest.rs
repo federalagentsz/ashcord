@@ -142,10 +142,12 @@ async fn forward(
         method,
         route,
         body: json,
-        body_changed: false,
-        reply: None,
+        ..Default::default()
     };
     if let Some(status) = app.on_request(&mut preq) {
+        if let (Some(later), Some(r)) = (preq.later.take(), &mut preq.reply) {
+            r.set("content", Val::Str(later.await));
+        }
         let mut r = Response::new(match preq.reply {
             Some(v) => full(serde_json::to_vec(&v.to_json())?),
             None => empty(),

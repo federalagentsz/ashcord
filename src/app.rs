@@ -2,7 +2,7 @@
 
 use crate::ca::Authority;
 use crate::config::{Config, Paths};
-use crate::plugins::{self, Cx, Dispatch, Plugin, Request};
+use crate::plugins::{self, Cx, Dispatch, Plugin, Request, is_history};
 use crate::state::Account;
 use crate::val::Val;
 use anyhow::Result;
@@ -20,8 +20,6 @@ pub struct App {
     pub upstream_tls: Arc<rustls::ClientConfig>,
     /// Bumped on every config reload.
     pub reloads: watch::Sender<u64>,
-    /// Rung when `account.outbox` has events for the client.
-    pub outbox_ready: tokio::sync::Notify,
     /// Decode (and re-encode) the gateway even when no plugin needs it (self-test).
     pub force_decode: bool,
     pub stats: Stats,
@@ -65,7 +63,6 @@ impl App {
             server_tls,
             upstream_tls: upstream_tls(None),
             reloads: watch::channel(0).0,
-            outbox_ready: tokio::sync::Notify::new(),
             force_decode,
             stats: Stats::default(),
         }))
@@ -75,8 +72,10 @@ impl App {
         self.cfg.read().unwrap().clone()
     }
 
-    /// Re-read config.toml whenever it changes (checked every 2 s).
-    pub fn spawn_reloader(self: &Arc<Self>) {
+    /// Start the work that goes on beside the proxy: re-reading config.toml whenever it changes (checked
+    /// every 2 s) and asking what song is playing.
+    pub fn spawn_background(self: &Arc<Self>) {
+        plugins::music_rich_presence::spawn(self.clone());
         let app = self.clone();
         tokio::spawn(async move {
             let mtime = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
@@ -125,7 +124,9 @@ impl App {
 
     pub fn wants_response(&self, method: &str, route: &str) -> bool {
         let cfg = self.cfg();
-        self.active(&cfg).any(|p| p.wants_response(method, route))
+        let history = is_history(method, route);
+        self.active(&cfg)
+            .any(|p| p.wants_response(method, route) || (history && p.needs_messages()))
     }
 
     pub fn on_request(&self, req: &mut Request) -> Option<u16> {
@@ -139,9 +140,6 @@ impl App {
         };
         for p in self.active(&cfg) {
             if let Some(status) = p.on_request(&mut cx, req) {
-                if !cx.account.outbox.is_empty() {
-                    self.outbox_ready.notify_one();
-                }
                 tracing::debug!(
                     "{}: answered {} {} locally ({status})",
                     p.info().id,
@@ -158,6 +156,9 @@ impl App {
     pub fn on_response(&self, method: &str, route: &str, body: &mut Val) -> bool {
         let cfg = self.cfg();
         let mut account = self.account.lock().unwrap();
+        if is_history(method, route) && self.active(&cfg).any(|p| p.needs_messages()) {
+            body.as_list().iter().for_each(|m| account.see(m));
+        }
         let mut cx = Cx {
             cfg: &cfg,
             account: &mut account,
@@ -177,6 +178,11 @@ impl App {
             && let (Some(t), Some(d)) = (payload.str_at(&["t"]), payload.get("d"))
         {
             account.track(t, d);
+            if matches!(t, "MESSAGE_CREATE" | "MESSAGE_UPDATE")
+                && self.active(&cfg).any(|p| p.needs_messages())
+            {
+                account.see(d);
+            }
         }
         let mut d = Dispatch {
             payload,

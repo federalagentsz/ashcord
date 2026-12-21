@@ -103,11 +103,13 @@ impl Plugin for MessageLinkEmbeds {
     fn uses_gateway(&self) -> bool {
         true
     }
+    fn needs_messages(&self) -> bool {
+        true
+    }
     fn on_dispatch(&self, cx: &mut Cx, d: &mut Dispatch) {
         if matches!(d.event(), Some("MESSAGE_CREATE" | "MESSAGE_UPDATE"))
             && let Some(m) = d.data()
         {
-            cx.account.see(m);
             d.changed |= add_previews(cx.account, m);
         }
     }
@@ -117,9 +119,6 @@ impl Plugin for MessageLinkEmbeds {
     fn on_response(&self, cx: &mut Cx, method: &str, route: &str, body: &mut Val) -> bool {
         if !is_history(method, route) {
             return false;
-        }
-        for m in body.as_list() {
-            cx.account.see(m);
         }
         let list = body.as_list_mut().map(|l| l.iter_mut());
         list.into_iter()

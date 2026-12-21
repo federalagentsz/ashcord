@@ -314,7 +314,7 @@ pub async fn run(paths: Paths) -> Result<()> {
         match proxy::bind(&listen).await {
             Ok(listener) => {
                 let app = app::App::new(paths.clone(), cfg.clone(), false)?;
-                app.spawn_reloader();
+                app.spawn_background();
                 tracing::info!("Ashcord listening on {listen}");
                 tokio::spawn(async move {
                     if let Err(e) = proxy::serve(app, listener).await {

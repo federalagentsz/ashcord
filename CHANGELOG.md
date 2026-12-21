@@ -17,6 +17,11 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
 - And more: `pin_dms` (`/pin`, `/unpin`), `summaries`, `platform_indicators`, `user_voice_show`,
   `show_timeout_duration`, `show_me_your_name`, `edit_users`, `message_link_embeds`, `view_raw` (`/raw`),
   `preview_message` (`/preview`), `server_info` (`/serverinfo`) and `vc_narrator`.
+- More commands: `media_links` (`/links`), `view_icons` (`/icon`), `permissions_viewer` (`/permissions`),
+  `call_timer` (`/calltime`), `jump_to_top` (`/top`), `review_db` (`/reviews`).
+- `dearrow`, `music_rich_presence`, `blur_nsfw`, `reveal_all_spoilers`, `image_link`, `message_latency`.
+- `review_db`, `dearrow` and `music_rich_presence` ask other services for data. They never
+  use a token or API key, are off by default, and `docs/PLUGINS.md` says what each one sends.
 - Fake Nitro also sends stickers from other servers, as linked images.
 - Fixed: a client with cached server data only gets what changed from Discord, so Ashcord didn't know
   those servers' emoji, names and channels. Fake Nitro then replaced a server's own emoji with links.

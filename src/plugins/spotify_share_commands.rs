@@ -157,8 +157,7 @@ mod tests {
             method: "POST".into(),
             route: "/channels/9/messages".into(),
             body: Some(j(&serde_json::json!({ "content": content }).to_string())),
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         }
     }
 

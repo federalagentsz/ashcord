@@ -4,7 +4,30 @@
 use crate::val::Val;
 use lru::LruCache;
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// Events for the client that belong to no server event; the gateway sends them right away.
+#[derive(Default)]
+pub struct Outbox {
+    queue: Mutex<Vec<Val>>,
+    pub ready: tokio::sync::Notify,
+}
+
+impl Outbox {
+    pub fn push(&self, event: &str, data: Val) {
+        self.queue.lock().unwrap().push(Val::Map(vec![
+            (Val::Str("op".into()), Val::Int(0)),
+            (Val::Str("t".into()), Val::Str(event.into())),
+            (Val::Str("s".into()), Val::Null),
+            (Val::Str("d".into()), data),
+        ]));
+        self.ready.notify_one();
+    }
+    pub fn take(&self) -> Vec<Val> {
+        std::mem::take(&mut self.queue.lock().unwrap())
+    }
+}
 
 /// How many recent messages are kept for the plugins that look one up later.
 const SEEN: std::num::NonZeroUsize = std::num::NonZeroUsize::new(3000).unwrap();
@@ -15,6 +38,8 @@ pub struct GuildInfo {
     pub members: Option<i64>,
     pub online: Option<i64>,
     pub boosts: Option<i64>,
+    /// Image hashes: icon, banner, splash.
+    pub images: [Option<String>; 3],
 }
 
 pub struct Sticker {
@@ -46,8 +71,13 @@ pub struct Account {
     pub voice: HashMap<u64, u64>,
     /// While a VOICE_STATE_UPDATE is handled: the channel that user was in before it.
     pub voice_before: Option<u64>,
-    /// Events for the client that belong to no server event; the gateway sends them right away.
-    pub outbox: Vec<Val>,
+    pub outbox: Arc<Outbox>,
+    /// User → avatar hash.
+    pub avatars: HashMap<u64, String>,
+    /// Age-restricted channels, and the threads in them.
+    pub nsfw: HashSet<u64>,
+    /// The activity for the song you're listening to (music_rich_presence).
+    pub playing: Option<Val>,
     /// A READY has been seen, so partial server data can be merged into what's known.
     synced: bool,
     /// The config changed since the client's cached server data went through the plugins.
@@ -79,6 +109,9 @@ impl Account {
             self.user_names.insert(id, name);
             if let Some(h) = u.str_at(&["username"]) {
                 self.handles.insert(id, h.to_string());
+            }
+            if let Some(a) = u.str_at(&["avatar"]) {
+                self.avatars.insert(id, a.to_string());
             }
         }
     }
@@ -125,7 +158,7 @@ impl Account {
         {
             if let Some(cid) = c.id_at(&["id"]) {
                 self.channel_guild.insert(cid, id);
-                self.channel_name(cid, c);
+                self.channel(cid, c);
             }
         }
         for v in list(&["voice_states"]) {
@@ -139,6 +172,12 @@ impl Account {
         };
         info.members = num("member_count").or(info.members);
         info.boosts = num("premium_subscription_count").or(info.boosts);
+        for (slot, key) in info.images.iter_mut().zip(["icon", "banner", "splash"]) {
+            let v = g.get(key).or_else(|| g.at(&["properties", key]));
+            if let Some(v) = v {
+                *slot = v.as_str().map(str::to_string);
+            }
+        }
         info.owner = g
             .id_at(&["owner_id"])
             .or_else(|| g.id_at(&["properties", "owner_id"]))
@@ -160,7 +199,15 @@ impl Account {
         }
     }
 
-    fn channel_name(&mut self, id: u64, c: &Val) {
+    fn channel(&mut self, id: u64, c: &Val) {
+        let parent = c.id_at(&["parent_id"]);
+        if c.get("nsfw").and_then(Val::as_bool) == Some(true)
+            || parent.is_some_and(|p| self.nsfw.contains(&p))
+        {
+            self.nsfw.insert(id);
+        } else {
+            self.nsfw.remove(&id);
+        }
         if let Some(n) = c.str_at(&["name"]) {
             self.channel_names.insert(id, n.to_string());
         }
@@ -330,7 +377,7 @@ impl Account {
                     (Some(c), Some(g)) => {
                         self.channel_guild.insert(c, g);
                         if t != "MESSAGE_CREATE" {
-                            self.channel_name(c, d);
+                            self.channel(c, d);
                         }
                     }
                     _ if t.starts_with("CHANNEL") => self.private_channel(d),

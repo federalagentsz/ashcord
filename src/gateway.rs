@@ -175,6 +175,9 @@ where
     let mut inflater = Inflater::new(codec.compression)?;
     let mut deflater = Deflater::new(codec.compression)?;
     let mut reloads = app.reloads.subscribe();
+    let outbox = app.account.lock().unwrap().outbox.clone();
+    // Whatever was meant for an earlier connection is out of date.
+    outbox.take();
     let mut last_presence: Option<Val> = None;
     let mut presence_cfg = presence_settings(&app.cfg());
 
@@ -238,9 +241,8 @@ where
                 };
                 u_tx.send(msg).await?;
             }
-            _ = app.outbox_ready.notified() => {
-                let out = std::mem::take(&mut app.account.lock().unwrap().outbox);
-                for p in out {
+            _ = outbox.ready.notified() => {
+                for p in outbox.take() {
                     c_tx.send(frame(codec, Some(&mut deflater), codec.encode(&p))?).await?;
                 }
             }
@@ -320,8 +322,7 @@ mod tests {
             method: "POST".into(),
             route: "/channels/20/messages".into(),
             body: Some(j(r#"{"content":"/pin"}"#)),
-            body_changed: false,
-            reply: None,
+            ..Default::default()
         };
         assert_eq!(app.on_request(&mut req), Some(200));
         let wait = std::time::Duration::from_secs(5);

@@ -78,6 +78,43 @@ pub struct Plugins {
     pub preview_message: Toggle,
     pub server_info: Toggle,
     pub vc_narrator: Toggle,
+    pub blur_nsfw: Toggle,
+    pub reveal_all_spoilers: Toggle,
+    pub image_link: Toggle,
+    pub message_latency: MessageLatency,
+    pub jump_to_top: Toggle,
+    pub call_timer: Toggle,
+    pub media_links: Toggle,
+    pub view_icons: Toggle,
+    pub permissions_viewer: Toggle,
+    pub review_db: Toggle,
+    pub dearrow: Toggle,
+    pub music_rich_presence: Music,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MessageLatency {
+    pub enabled: bool,
+    /// Mark messages that took at least this long.
+    pub seconds: u32,
+}
+
+impl Default for MessageLatency {
+    fn default() -> Self {
+        MessageLatency {
+            enabled: false,
+            seconds: 2,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Music {
+    pub enabled: bool,
+    /// Your ListenBrainz user name.
+    pub username: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
