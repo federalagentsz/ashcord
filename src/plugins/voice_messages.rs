@@ -118,6 +118,7 @@ mod tests {
             route: route.into(),
             body: Some(j(body)),
             body_changed: false,
+            reply: None,
         }
     }
 

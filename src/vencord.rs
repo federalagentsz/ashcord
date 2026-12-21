@@ -72,6 +72,47 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     if let Some(n) = opt("OverrideForumDefaults", "defaultSortOrder").and_then(|v| v.as_i64()) {
         p.override_forum_defaults.sort_order = if n == 1 { "created" } else { "activity" }.into();
     }
+    p.summaries.enabled = on("Summaries");
+    p.platform_indicators.enabled = on("PlatformIndicators");
+    p.user_voice_show.enabled = on("UserVoiceShow");
+    p.show_timeout_duration.enabled = on("ShowTimeoutDuration");
+    p.message_link_embeds.enabled = on("MessageLinkEmbeds");
+    p.view_raw.enabled = on("ViewRaw");
+    p.preview_message.enabled = on("PreviewMessage");
+    p.server_info.enabled = on("ServerInfo") || on("MemberCount");
+    p.vc_narrator.enabled = on("VcNarrator");
+    let mode = opt("ShowMeYourName", "mode").and_then(|v| v.as_str().map(str::to_string));
+    // "nick" shows names as Discord does.
+    p.show_me_your_name.enabled = on("ShowMeYourName") && mode.as_deref() != Some("nick");
+    if let Some(m) = mode.filter(|m| m != "nick") {
+        p.show_me_your_name.mode = m;
+    }
+    p.edit_users.enabled = on("EditUsers");
+    if let Some(users) = opt("EditUsers", "users").and_then(|v| v.as_object().cloned()) {
+        for (id, u) in users {
+            if let Some(n) = u.get("username").and_then(Value::as_str)
+                && !n.is_empty()
+            {
+                p.edit_users.names.insert(id, n.to_string());
+            }
+        }
+    }
+    p.pin_dms.enabled = on("PinDMs");
+    // Categories by account: { "<user id>": [{ "channels": ["<channel id>", …] }] }.
+    if let Some(all) = opt("PinDMs", "userBasedCategoryList").and_then(|v| v.as_object().cloned()) {
+        for c in all
+            .values()
+            .filter_map(Value::as_array)
+            .flatten()
+            .filter_map(|cat| cat.get("channels")?.as_array())
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            if !p.pin_dms.channels.iter().any(|x| x == c) {
+                p.pin_dms.channels.push(c.to_string());
+            }
+        }
+    }
     // CustomRPC profiles, TextReplace rules and CustomCommands tags live in Vencord's data store,
     // not settings.json, so set those up in config.toml.
     // SilentMessageToggle isn't copied: in Vencord, on means "has a button"; here it silences messages.
@@ -176,6 +217,18 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
         "no_reply_mention",
         "one_ping_per_dm",
         "override_forum_defaults",
+        "pin_dms",
+        "summaries",
+        "platform_indicators",
+        "user_voice_show",
+        "show_timeout_duration",
+        "show_me_your_name",
+        "edit_users",
+        "message_link_embeds",
+        "view_raw",
+        "preview_message",
+        "server_info",
+        "vc_narrator",
     ];
     Ok(ids
         .iter()
@@ -200,6 +253,9 @@ mod tests {
             "IgnoreActivities":{"enabled":true,"ignoreListening":true,"listMode":1,"idsList":"1, 2",
                 "ignoredActivities":[{"id":"3","name":"x","type":0},{"id":"C:\\game.exe","name":"y","type":0}]},
             "SilentMessageToggle":{"enabled":true},"CustomIdle":{"enabled":true,"idleTimeout":10},
+            "PinDMs":{"enabled":true,"userBasedCategoryList":{"1":[{"id":"a","name":"x","channels":["20","21"]}]}},
+            "EditUsers":{"enabled":true,"users":{"2":{"username":"Dentist"},"3":{"username":""}}},
+            "ShowMeYourName":{"enabled":true,"mode":"nick"},
             "OverrideForumDefaults":{"enabled":true,"defaultLayout":2}}}"#).unwrap();
         let mut c = Config::default();
         let changes = import(&p, &mut c).unwrap();
@@ -214,6 +270,9 @@ mod tests {
             "a 10-minute timeout isn't 'never idle'"
         );
         assert_eq!(c.plugins.override_forum_defaults.layout, "gallery");
+        assert_eq!(c.plugins.pin_dms.channels, ["20", "21"]);
+        assert_eq!(c.plugins.edit_users.names.len(), 1);
+        assert!(!c.plugins.show_me_your_name.enabled);
         let ia = &c.plugins.ignore_activities;
         assert!(ia.enabled && ia.ignore_listening && !ia.ignore_playing);
         assert_eq!(ia.hide, ["1", "2", "3"]);

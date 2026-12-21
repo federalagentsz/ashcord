@@ -109,6 +109,18 @@ impl Val {
         self.at(path).and_then(Val::snowflake)
     }
 
+    /// Call `f` on this value and everything in it that is a map, outermost first.
+    pub fn walk_maps(&mut self, f: &mut dyn FnMut(&mut Val)) {
+        if matches!(self, Val::Map(_)) {
+            f(self);
+        }
+        match self {
+            Val::Map(m) => m.iter_mut().for_each(|(_, v)| v.walk_maps(f)),
+            Val::List(l) | Val::Tuple(l) => l.iter_mut().for_each(|v| v.walk_maps(f)),
+            _ => {}
+        }
+    }
+
     /// Set a key in a map, keeping the key style (atom or string) the map already uses.
     pub fn set(&mut self, key: &str, val: Val) {
         if let Val::Map(m) = self {

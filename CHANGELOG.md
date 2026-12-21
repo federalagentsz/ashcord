@@ -14,6 +14,14 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
   `override_forum_defaults`.
 - `ashcord theme-code <primary> <accent>` prints the invisible About Me code that
   `fake_profile_themes` (and Vencord's FakeProfileThemes) read as a profile theme.
+- And more: `pin_dms` (`/pin`, `/unpin`), `summaries`, `platform_indicators`, `user_voice_show`,
+  `show_timeout_duration`, `show_me_your_name`, `edit_users`, `message_link_embeds`, `view_raw` (`/raw`),
+  `preview_message` (`/preview`), `server_info` (`/serverinfo`) and `vc_narrator`.
+- Fake Nitro also sends stickers from other servers, as linked images.
+- Fixed: a client with cached server data only gets what changed from Discord, so Ashcord didn't know
+  those servers' emoji, names and channels. Fake Nitro then replaced a server's own emoji with links.
+  Ashcord now asks for the full data on the first connection after it starts or its config changes
+  (that connection loads a little slower), which also clears what a plugin left in the client's cache.
 - NoTrack: `allow_badge_tracking` (on by default, as in Vencord) lets the game and stream events that
   badges and quests count through. Everything else is still blocked.
 - Plugins can change API answers (`on_response`), not just read them.

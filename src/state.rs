@@ -2,8 +2,27 @@
 //! and their emoji, which channel belongs to which server, and names for notifications.
 
 use crate::val::Val;
+use lru::LruCache;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
+
+/// How many recent messages are kept for the plugins that look one up later.
+const SEEN: std::num::NonZeroUsize = std::num::NonZeroUsize::new(3000).unwrap();
+
+#[derive(Default)]
+pub struct GuildInfo {
+    pub owner: Option<u64>,
+    pub members: Option<i64>,
+    pub online: Option<i64>,
+    pub boosts: Option<i64>,
+}
+
+pub struct Sticker {
+    pub guild: u64,
+    pub name: String,
+    /// 1 PNG, 2 APNG, 3 Lottie, 4 GIF.
+    pub format: i64,
+}
 
 #[derive(Default)]
 pub struct Account {
@@ -17,6 +36,23 @@ pub struct Account {
     /// Group DM → the other people in it.
     pub group_members: HashMap<u64, HashSet<u64>>,
     pub user_names: HashMap<u64, String>,
+    /// User → username (`user_names` has the display name).
+    pub handles: HashMap<u64, String>,
+    pub channel_names: HashMap<u64, String>,
+    pub guild_info: HashMap<u64, GuildInfo>,
+    pub stickers: HashMap<u64, Sticker>,
+    pub session_id: Option<String>,
+    /// User → the voice channel they're in.
+    pub voice: HashMap<u64, u64>,
+    /// While a VOICE_STATE_UPDATE is handled: the channel that user was in before it.
+    pub voice_before: Option<u64>,
+    /// Events for the client that belong to no server event; the gateway sends them right away.
+    pub outbox: Vec<Val>,
+    /// A READY has been seen, so partial server data can be merged into what's known.
+    synced: bool,
+    /// The config changed since the client's cached server data went through the plugins.
+    pub stale: bool,
+    seen: Option<LruCache<u64, Val>>,
     self_actions: HashMap<String, Instant>,
 }
 
@@ -41,6 +77,9 @@ impl Account {
     fn user(&mut self, u: &Val) {
         if let (Some(id), Some(name)) = (u.id_at(&["id"]), display_name(u)) {
             self.user_names.insert(id, name);
+            if let Some(h) = u.str_at(&["username"]) {
+                self.handles.insert(id, h.to_string());
+            }
         }
     }
 
@@ -62,13 +101,112 @@ impl Account {
                     .collect(),
             );
         }
-        for key in ["channels", "threads"] {
-            for c in g.get(key).map(Val::as_list).unwrap_or_default() {
-                if let Some(cid) = c.id_at(&["id"]) {
-                    self.channel_guild.insert(cid, id);
-                }
+        let list = |path: &[&str]| g.at(path).map(Val::as_list).unwrap_or_default();
+        // A client with cached data only gets what changed since, under `partial_updates`.
+        let emojis = self.guild_emojis.entry(id).or_default();
+        emojis.extend(
+            list(&["partial_updates", "emojis"])
+                .iter()
+                .filter_map(|e| e.id_at(&["id"])),
+        );
+        for e in list(&["partial_updates", "deleted_emoji_ids"]) {
+            e.snowflake().map(|e| emojis.remove(&e));
+        }
+        for s in list(&["stickers"])
+            .iter()
+            .chain(list(&["partial_updates", "stickers"]))
+        {
+            self.sticker(id, s);
+        }
+        for c in list(&["channels"])
+            .iter()
+            .chain(list(&["threads"]))
+            .chain(list(&["partial_updates", "channels"]))
+        {
+            if let Some(cid) = c.id_at(&["id"]) {
+                self.channel_guild.insert(cid, id);
+                self.channel_name(cid, c);
             }
         }
+        for v in list(&["voice_states"]) {
+            self.voice_state(v);
+        }
+        let info = self.guild_info.entry(id).or_default();
+        let num = |key: &str| {
+            g.get(key)
+                .or_else(|| g.at(&["properties", key]))
+                .and_then(Val::as_i64)
+        };
+        info.members = num("member_count").or(info.members);
+        info.boosts = num("premium_subscription_count").or(info.boosts);
+        info.owner = g
+            .id_at(&["owner_id"])
+            .or_else(|| g.id_at(&["properties", "owner_id"]))
+            .or(info.owner);
+    }
+
+    fn sticker(&mut self, guild: u64, s: &Val) {
+        if let (Some(id), Some(name)) = (s.id_at(&["id"]), s.str_at(&["name"])) {
+            let format = s.get("format_type").and_then(Val::as_i64).unwrap_or(1);
+            let name = name.to_string();
+            self.stickers.insert(
+                id,
+                Sticker {
+                    guild,
+                    name,
+                    format,
+                },
+            );
+        }
+    }
+
+    fn channel_name(&mut self, id: u64, c: &Val) {
+        if let Some(n) = c.str_at(&["name"]) {
+            self.channel_names.insert(id, n.to_string());
+        }
+    }
+
+    fn voice_state(&mut self, v: &Val) {
+        let Some(user) = v.id_at(&["user_id"]) else {
+            return;
+        };
+        self.voice_before = match v.id_at(&["channel_id"]) {
+            Some(c) => self.voice.insert(user, c),
+            None => self.voice.remove(&user),
+        };
+    }
+
+    /// Remember a message, so it can be looked up later by [`Account::seen`].
+    pub fn see(&mut self, msg: &Val) {
+        if let (Some(id), Some(_)) = (msg.id_at(&["id"]), msg.str_at(&["content"])) {
+            self.seen
+                .get_or_insert_with(|| LruCache::new(SEEN))
+                .put(id, msg.clone());
+        }
+    }
+
+    pub fn seen(&self, id: u64) -> Option<&Val> {
+        self.seen.as_ref()?.peek(&id)
+    }
+
+    /// The client's IDENTIFY lists the server data it has cached, and Discord then leaves that out.
+    /// When Ashcord doesn't know that data itself, or the plugin settings have changed since it was
+    /// cached, ask for all of it (what the client itself sends when its cache is empty).
+    pub fn request_full_sync(&self, identify: &mut Val) -> bool {
+        if self.synced && !self.stale {
+            return false;
+        }
+        let Some(Val::Map(state)) = identify
+            .get_mut("d")
+            .and_then(|d| d.get_mut("client_state"))
+        else {
+            return false;
+        };
+        state.retain(|(k, _)| k.as_str() == Some("guild_versions"));
+        for (_, v) in state {
+            *v = Val::map();
+        }
+        true
     }
 
     fn private_channel(&mut self, c: &Val) {
@@ -116,6 +254,10 @@ impl Account {
     pub fn track(&mut self, t: &str, d: &Val) {
         match t {
             "READY" => {
+                self.synced = true;
+                self.stale = false;
+                self.voice.clear();
+                self.session_id = d.str_at(&["session_id"]).map(str::to_string);
                 if let Some(u) = d.get("user") {
                     self.user_id = u.id_at(&["id"]);
                     self.premium_type = u.at(&["premium_type"]).and_then(Val::as_i64).unwrap_or(0);
@@ -140,7 +282,36 @@ impl Account {
                     }
                 }
             }
+            "READY_SUPPLEMENTAL" => {
+                for g in d.get("guilds").map(Val::as_list).unwrap_or_default() {
+                    for v in g.get("voice_states").map(Val::as_list).unwrap_or_default() {
+                        self.voice_state(v);
+                    }
+                }
+            }
+            "VOICE_STATE_UPDATE" => {
+                if let Some(u) = d.at(&["member", "user"]) {
+                    self.user(u);
+                }
+                self.voice_state(d);
+            }
             "GUILD_CREATE" | "GUILD_UPDATE" => self.guild(d),
+            "GUILD_STICKERS_UPDATE" => {
+                if let Some(g) = d.id_at(&["guild_id"]) {
+                    self.stickers.retain(|_, s| s.guild != g);
+                    for s in d.get("stickers").map(Val::as_list).unwrap_or_default() {
+                        self.sticker(g, s);
+                    }
+                }
+            }
+            "GUILD_MEMBER_LIST_UPDATE" => {
+                if let Some(g) = d.id_at(&["guild_id"]) {
+                    let info = self.guild_info.entry(g).or_default();
+                    let num = |k: &str| d.get(k).and_then(Val::as_i64);
+                    info.members = num("member_count").or(info.members);
+                    info.online = num("online_count").or(info.online);
+                }
+            }
             "GUILD_EMOJIS_UPDATE" => {
                 if let Some(g) = d.id_at(&["guild_id"]) {
                     let ids = d.get("emojis").map(Val::as_list).unwrap_or_default();
@@ -158,6 +329,9 @@ impl Account {
                 match (cid, d.id_at(&["guild_id"])) {
                     (Some(c), Some(g)) => {
                         self.channel_guild.insert(c, g);
+                        if t != "MESSAGE_CREATE" {
+                            self.channel_name(c, d);
+                        }
                     }
                     _ if t.starts_with("CHANNEL") => self.private_channel(d),
                     _ => {}
@@ -279,6 +453,51 @@ mod tests {
         a.track("CHANNEL_DELETE", &j(r#"{"id":"21","type":3}"#));
         assert!(!a.group_members.contains_key(&21));
         assert_eq!(a.name_of(3), "Ex");
+    }
+
+    #[test]
+    fn asks_for_everything_until_synced_then_merges_partial_updates() {
+        let identify =
+            r#"{"op":2,"d":{"client_state":{"guild_versions":{"10":"5"},"read_state_version":7}}}"#;
+        let mut a = Account::default();
+        let mut p = j(identify);
+        assert!(a.request_full_sync(&mut p));
+        assert_eq!(
+            p.at(&["d", "client_state"]),
+            Some(&j(r#"{"guild_versions":{}}"#))
+        );
+        a.track(
+            "READY",
+            &j(r#"{"user":{"id":"1","username":"me"},"guilds":[{"id":"10","properties":{"name":"Ember"},
+                "emojis":[{"id":"100"},{"id":"101"}],"channels":[{"id":"11","name":"general"}]}]}"#),
+        );
+        assert!(!a.request_full_sync(&mut j(identify)));
+        a.track(
+            "READY",
+            &j(r#"{"user":{"id":"1","username":"me"},"guilds":[{"id":"10","data_mode":"partial","properties":null,
+                "partial_updates":{"emojis":[{"id":"102"}],"deleted_emoji_ids":["100"],"channels":[{"id":"12","name":"new"}]}}]}"#),
+        );
+        assert_eq!(a.guild_emojis[&10], HashSet::from([101, 102]));
+        assert_eq!(a.guild_names[&10], "Ember");
+        assert_eq!(a.channel_guild[&12], 10);
+        // A config change means the client's cached copies went through other settings.
+        a.stale = true;
+        assert!(a.request_full_sync(&mut j(identify)));
+    }
+
+    #[test]
+    fn follows_voice() {
+        let mut a = Account::default();
+        a.track(
+            "VOICE_STATE_UPDATE",
+            &j(r#"{"user_id":"2","channel_id":"11"}"#),
+        );
+        assert_eq!((a.voice.get(&2), a.voice_before), (Some(&11), None));
+        a.track(
+            "VOICE_STATE_UPDATE",
+            &j(r#"{"user_id":"2","channel_id":null}"#),
+        );
+        assert_eq!((a.voice.get(&2), a.voice_before), (None, Some(11)));
     }
 
     #[test]

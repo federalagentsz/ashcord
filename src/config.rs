@@ -66,6 +66,51 @@ pub struct Plugins {
     pub text_replace: TextReplace,
     pub custom_commands: CustomCommands,
     pub override_forum_defaults: OverrideForumDefaults,
+    pub pin_dms: PinDms,
+    pub summaries: Toggle,
+    pub platform_indicators: Toggle,
+    pub user_voice_show: Toggle,
+    pub show_timeout_duration: Toggle,
+    pub show_me_your_name: ShowMeYourName,
+    pub edit_users: EditUsers,
+    pub message_link_embeds: Toggle,
+    pub view_raw: Toggle,
+    pub preview_message: Toggle,
+    pub server_info: Toggle,
+    pub vc_narrator: Toggle,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PinDms {
+    pub enabled: bool,
+    /// Channel IDs of the pinned DMs. `/pin` and `/unpin` in a DM change this list.
+    pub channels: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShowMeYourName {
+    pub enabled: bool,
+    /// "user-nick", "nick-user" or "user" (username only).
+    pub mode: String,
+}
+
+impl Default for ShowMeYourName {
+    fn default() -> Self {
+        ShowMeYourName {
+            enabled: false,
+            mode: "user-nick".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EditUsers {
+    pub enabled: bool,
+    /// User ID → the name you want to see.
+    pub names: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

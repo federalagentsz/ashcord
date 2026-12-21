@@ -96,6 +96,7 @@ mod tests {
             route: "/science".into(),
             body: Some(j(body)),
             body_changed: false,
+            reply: None,
         }
     }
 

@@ -18,7 +18,7 @@ work alongside it, so you can run both.
 | `no_track` | NoTrack | Answers Discord's analytics (`/science`, `/metrics`) and crash reports locally, so nothing is sent. On by default. `allow_badge_tracking` (on, as in Vencord) still lets through the game and stream events that badges and quests count. |
 | `silent_typing` | SilentTyping | Your typing indicator is never sent. |
 | `message_logger` | MessageLogger | Deleted messages stay on screen under a "deleted" line; edited messages show their earlier versions. Saved to `logs/messages.jsonl` too (`ashcord log`). Your own messages are ignored by default. |
-| `fake_nitro` | FakeNitro | Emoji you can't use (other servers, animated, DMs) are sent as small linked images. The pickers are unlocked by telling the client it has Nitro. |
+| `fake_nitro` | FakeNitro | Emoji you can't use (other servers, animated, DMs) are sent as small linked images, and so are stickers from other servers (animated PNG ones don't move; Lottie ones can't be sent). The pickers are unlocked by telling the client it has Nitro. |
 | `relationship_notifier` | RelationshipNotifier | Desktop notification when someone unfriends you, cancels or declines a friend request, or removes you from a server or group DM. Your own actions aren't reported. |
 | `game_activity_toggle` | GameActivityToggle | While on, the game you're playing isn't in your status. `ashcord toggle game_activity_toggle` flips it and re-sends your status at once. |
 | `unindent` | Unindent | Strips the shared indentation from code blocks you send. |
@@ -46,11 +46,29 @@ work alongside it, so you can run both.
 | `text_replace` | TextReplace | Replaces text in messages you send, by plain or regex rules from `config.toml`. |
 | `custom_commands` | CustomCommands | A message that is exactly `/name` is replaced by the tag text you saved under that name. No arguments, no private replies. |
 | `override_forum_defaults` | OverrideForumDefaults | Forum and media channels open in the layout (`list`/`gallery`) and sort order (`activity`/`created`) you choose. |
+| `pin_dms` | PinDMs | Send `/pin` or `/unpin` in a DM or group DM to keep it in a pinned section at the top of the list. It uses the client's own "favorite DM" section, which has no button on desktop. Sorted by latest message; no categories, custom order or colours. Pins live in `config.toml`, not on your account. |
+| `summaries` | Summaries | Switches on Discord's AI conversation summaries for every server. Discord makes them, so quiet servers may have none. |
+| `platform_indicators` | PlatformIndicators | Profiles get an "Online on desktop, mobile" line under About Me. Only you see it. |
+| `user_voice_show` | UserVoiceShow | Profiles get an "In voice: Lounge (Server)" line. Only you see it. |
+| `show_timeout_duration` | ShowTimeoutDuration | Server profiles of timed-out members say until when, and how long is left. |
+| `show_me_your_name` | ShowMeYourName | Usernames next to nicknames on servers (`mode`: `user-nick`, `nick-user` or `user`), in chat, the member list and mentions. DMs stay as they are. If you moderate: the "change nickname" box starts with the combined name. |
+| `edit_users` | EditUsers | Your own names for people, by user ID under `[plugins.edit_users.names]`. Only you see them. Avatars, banners and colours can't be changed from here. |
+| `message_link_embeds` | MessageLinkEmbeds | Message links show a preview of the message, if your client has loaded it since Ashcord started (the last 3000 are kept). Vencord fetches the others; Ashcord makes no requests with your account. |
+| `view_raw` | ViewRaw | Reply to a message with `/raw` to get its text as typed, visible only to you. |
+| `preview_message` | PreviewMessage | `/preview your text` shows how the message will look, only to you. Attachments aren't included. |
+| `server_info` | ServerInfo, MemberCount | `/serverinfo` in a server channel lists its owner, age, members (and how many are online), boosts, emoji and stickers. |
+| `vc_narrator` | VcNarrator | Says out loud who joins, leaves or moves in your voice channel, with the system's voice (Linux needs `spd-say` or `espeak`). The spoken texts, voice and speed can't be changed, and it doesn't announce muting. |
+
+The `/commands` above are answered by Ashcord and never sent. If a bot on that server has a command of
+the same name, your client may pick the bot's instead.
+
+After you switch a plugin on or off, press Ctrl+R in Discord: the ones that change server data, profiles
+or names apply to what your client loads from then on.
 
 ## Planned
 
-**Network layer, doable but not built:** petpet as an `ashcord` command, Fake Nitro stickers and stream
-quality. MessageLinkEmbeds, FriendInvites, NewGuildSettings, PauseInvitesForever, ValidReply and
+**Network layer, doable but not built:** petpet as an `ashcord` command, Fake Nitro stream
+quality. FriendInvites, NewGuildSettings, PauseInvitesForever, ValidReply and
 ValidUser all need Ashcord to call Discord's API with your token on its own, which it deliberately
 never does; they'd need that rule relaxed first. Translate, MusicRichPresence, AppleMusicRichPresence,
 Dearrow, USRBG, Decor and ReviewDB need an outside service (a translator, a music player, a third-party
@@ -61,32 +79,31 @@ ColorSighted, BetterRoleDot, BlurNSFW, HideMedia, IrcColors, RoleColorEverywhere
 ServerListIndicators, ThemeAttributes, DontRoundMyTimestamps, NoSystemBadge, NoPendingCount,
 MutedServersActivityBadge, custom themes.
 
-**Hook layer (Phoenix):** everything that only changes the client's UI: PermissionsViewer, ServerInfo,
-MemberCount, PlatformIndicators, ShowTimeoutDuration, ViewIcons, ImageZoom, UnlockedAvatarZoom,
-PictureInPicture, BiggerStreamPreview, CallTimer, AccountPanelServerProfile, ReplyTimestamp, PinDMs,
-SortFriendRequests, PlainFolderIcon, BetterUploadButton, VoiceDownload, VolumeBooster, SpotifyControls,
-BetterSettings, MessageClickActions, FavoriteGifSearch, GifPaste, GreetStickerPicker,
-AlwaysExpandRoles, ForceOwnerCrown, FullUserInChatbox, MentionAvatars, TypingIndicator, TypingTweaks,
-NoTypingAnimation, ShowHiddenThings, ImplicitRelationships, OpenInApp, NoF1, BetterGifAltText,
-PermissionFreeWill, AddAttachments, AlwaysAnimate, AlwaysTrust, BetterFolders, BetterGifPicker,
-BetterNotesBox, BetterRoleContext, BetterSearch, CharacterCounter, CopyEmojiMarkdown, CopyFileContents,
-CopyStickerLinks, CopyUserURLs, CtrlEnterSend, DirectFileDownload, EditUsers, ExpressionManager,
-FavoriteEmojiFirst, FullSearchContext, GifProviderSwitcher, ImageFilename, ImageLink, JumpToTop,
-KeepCurrentChannel, LoadingQuotes, MessageLatency, MoreQuickReactions, NoMaskedUrlPaste,
-NoMiddleClickPaste, NoOnboardingDelay, NoServerEmojis, NotificationVolume, NoUnblockToJump, oneko,
-PreviewMessage, QuickMention, QuickReply, ReadAllNotificationsButton, ReplaceGoogleSearch,
-RevealAllSpoilers, ReverseImageSearch, SecretRingToneEnabler, ShowAllMessageButtons, ShowConnections,
-ShowMeYourName, StickerPaste, StreamerModeOnStream, SuperReactionTweaks, UnsuppressEmbeds,
-UserMessagesPronouns, UserVoiceShow, VcNarrator, ViewRaw, VoiceChatDoubleClick, WhoReacted, XSOverlay;
-and the UI halves of the plugins above (the SendTimestamps picker, the VoiceMessages recorder, the
-DM-call idle kick, the BetterSessions Devices page, the CustomRPC and TextReplace settings pages).
+**Hook layer (Phoenix):** everything that only changes the client's UI: PermissionsViewer, ViewIcons,
+ImageZoom, UnlockedAvatarZoom, PictureInPicture, BiggerStreamPreview, CallTimer,
+AccountPanelServerProfile, ReplyTimestamp, SortFriendRequests, PlainFolderIcon, BetterUploadButton,
+VoiceDownload, VolumeBooster, SpotifyControls, BetterSettings, MessageClickActions, FavoriteGifSearch,
+GifPaste, GreetStickerPicker, AlwaysExpandRoles, ForceOwnerCrown, FullUserInChatbox, MentionAvatars,
+TypingIndicator, TypingTweaks, NoTypingAnimation, ShowHiddenThings, ImplicitRelationships, OpenInApp,
+NoF1, BetterGifAltText, PermissionFreeWill, AddAttachments, AlwaysAnimate, AlwaysTrust, BetterFolders,
+BetterGifPicker, BetterNotesBox, BetterRoleContext, BetterSearch, CharacterCounter, CopyEmojiMarkdown,
+CopyFileContents, CopyStickerLinks, CopyUserURLs, CtrlEnterSend, DirectFileDownload, ExpressionManager,
+FavoriteEmojiFirst, FullSearchContext, ImageFilename, ImageLink, JumpToTop, KeepCurrentChannel,
+LoadingQuotes, MessageLatency, MoreQuickReactions, NoMaskedUrlPaste, NoMiddleClickPaste,
+NoOnboardingDelay, NoServerEmojis, NotificationVolume, NoUnblockToJump, oneko, QuickMention, QuickReply,
+ReadAllNotificationsButton, ReplaceGoogleSearch, RevealAllSpoilers, ReverseImageSearch,
+SecretRingToneEnabler, ShowAllMessageButtons, ShowConnections, StickerPaste, StreamerModeOnStream,
+SuperReactionTweaks, UnsuppressEmbeds, UserMessagesPronouns, VoiceChatDoubleClick, WhoReacted,
+XSOverlay; and the UI halves of the plugins above (the SendTimestamps picker, the VoiceMessages
+recorder, the DM-call idle kick, the BetterSessions Devices page, the CustomRPC and TextReplace settings
+pages).
 
-These were looked at for a network-level version and don't have a sound one: their data is either
-already on screen (MemberCount, PlatformIndicators, ShowTimeoutDuration, ShowConnections) or the only
-network trick would break something else. ShowHiddenThings and PermissionFreeWill would need fake
-permissions, which make the client attempt actions Discord then refuses. PinDMs would need fake message
-IDs, which break unread markers and notifications. NoServerEmojis and FavoriteEmojiFirst would mean
-editing the emoji lists, which also breaks emoji in messages and reactions.
+These were looked at for a network-level version and don't have a sound one. ShowHiddenThings and
+PermissionFreeWill would need fake permissions, which make the client attempt actions Discord then
+refuses. ForceOwnerCrown would need the admin roles changed that make the client hide the crown, which
+changes permissions too. NoServerEmojis and FavoriteEmojiFirst would mean editing the emoji lists, which
+also breaks emoji in messages and reactions. ShowConnections is already on screen. GifProviderSwitcher
+has nothing left to switch: the client no longer picks the provider.
 
 **Not needed / out of scope:** the Vencord `*API` plugins (BadgeAPI, ChatInputButtonAPI, CommandsAPI,
 ContextMenuAPI, DynamicImageModalAPI, MemberListDecoratorsAPI, MessageAccessoriesAPI,
@@ -98,8 +115,8 @@ its plugins: `on_request` is MessageEvents, gateway rewrites are MessageUpdater,
 F8Break and NoDevtoolsWarning are about the Electron devtools. FixImagesQuality is about image URLs the
 client builds itself. FixYoutubeEmbeds, BetterYouTubeEmbeds and FixSpotifyEmbeds change YouTube's and
 Spotify's players, which Ashcord deliberately never opens up (its certificate only covers Discord). Also
-YoutubeAdblock and SpotifyCrack (YouTube- and Spotify-side, not Discord's). NoDefaultHangStatus and
-Summaries aren't in the Vencord build this port worked from.
+YoutubeAdblock and SpotifyCrack (YouTube- and Spotify-side, not Discord's). NoDefaultHangStatus
+isn't in the Vencord build this port worked from.
 
 ## Writing a plugin
 

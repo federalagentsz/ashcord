@@ -143,9 +143,17 @@ async fn forward(
         route,
         body: json,
         body_changed: false,
+        reply: None,
     };
     if let Some(status) = app.on_request(&mut preq) {
-        let mut r = Response::new(empty());
+        let mut r = Response::new(match preq.reply {
+            Some(v) => full(serde_json::to_vec(&v.to_json())?),
+            None => empty(),
+        });
+        r.headers_mut().insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
         *r.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::NO_CONTENT);
         return Ok(r);
     }

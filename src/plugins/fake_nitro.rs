@@ -1,8 +1,10 @@
 //! Use any emoji without Nitro (Vencord: FakeNitro). Emoji you can't send for real are swapped for a
-//! small linked image just before the message leaves, so they show up for everyone.
+//! small linked image just before the message leaves, so they show up for everyone. Stickers from other
+//! servers go the same way, except Lottie ones, which have no image. Animated PNG stickers don't move.
 
 use super::{Cx, Dispatch, Info, Plugin, Request, message_route_channel};
 use crate::config::Config;
+use crate::state::Sticker;
 use crate::val::Val;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -34,12 +36,48 @@ pub fn rewrite(content: &str, usable: impl Fn(u64) -> bool, size: u32, hyperlink
         .into_owned()
 }
 
+fn sticker_link(id: u64, s: &Sticker, hyperlinks: bool) -> String {
+    let ext = if s.format == 4 { "gif" } else { "png" };
+    let url = format!("https://media.discordapp.net/stickers/{id}.{ext}?size=160");
+    if hyperlinks {
+        format!("[{}]({url})", s.name.replace(['[', ']'], ""))
+    } else {
+        url
+    }
+}
+
+/// Swap stickers from other servers for links. Unknown ones (Discord's own packs) stay.
+fn replace_stickers(cx: &Cx, guild: Option<u64>, body: &mut Val) -> bool {
+    let ids = body
+        .get("sticker_ids")
+        .map(Val::as_list)
+        .unwrap_or_default();
+    let (mut keep, mut links) = (Vec::new(), Vec::new());
+    for v in ids {
+        let id = v.snowflake().unwrap_or(0);
+        match cx.account.stickers.get(&id) {
+            Some(s) if Some(s.guild) != guild && s.format != 3 => {
+                links.push(sticker_link(id, s, cx.cfg.plugins.fake_nitro.hyperlinks));
+            }
+            _ => keep.push(v.clone()),
+        }
+    }
+    if links.is_empty() {
+        return false;
+    }
+    let text = body.str_at(&["content"]).filter(|t| !t.is_empty());
+    links.splice(0..0, text.map(str::to_string));
+    body.set("content", Val::Str(links.join("\n")));
+    body.set("sticker_ids", Val::List(keep));
+    true
+}
+
 impl Plugin for FakeNitro {
     fn info(&self) -> Info {
         Info {
             id: "fake_nitro",
             vencord: "FakeNitro",
-            about: "Send any emoji without Nitro (as linked images)",
+            about: "Send any emoji or sticker without Nitro (as linked images)",
         }
     }
     fn enabled(&self, cfg: &Config) -> bool {
@@ -61,6 +99,7 @@ impl Plugin for FakeNitro {
         cx.account.user_id?;
         let allowed = guild.and_then(|g| cx.account.guild_emojis.get(&g));
         let body = req.body.as_mut()?;
+        req.body_changed |= replace_stickers(cx, guild, body);
         let text = body.str_at(&["content"])?;
         let o = &cx.cfg.plugins.fake_nitro;
         let fixed = rewrite(
@@ -116,6 +155,34 @@ mod tests {
     }
 
     #[test]
+    fn links_stickers_from_other_servers() {
+        let mut w = World::new();
+        w.dispatch(
+            &FakeNitro,
+            r#"{"op":0,"t":"READY","d":{"user":{"id":"1"},"guilds":[
+                {"id":"10","channels":[{"id":"11"}],"stickers":[{"id":"70","name":"here","format_type":1}]},
+                {"id":"20","stickers":[{"id":"71","name":"wave","format_type":4},{"id":"72","name":"lottie","format_type":3}]}]}}"#,
+        );
+        let mut req = Request {
+            method: "POST".into(),
+            route: "/channels/11/messages".into(),
+            body: Some(crate::plugins::testing::j(
+                r#"{"content":"","sticker_ids":["70","71","72","749054660769218631"]}"#,
+            )),
+            body_changed: false,
+            reply: None,
+        };
+        FakeNitro.on_request(&mut w.cx(), &mut req);
+        let b = req.body.unwrap();
+        assert!(req.body_changed);
+        assert_eq!(
+            b.str_at(&["content"]),
+            Some("[wave](https://media.discordapp.net/stickers/71.gif?size=160)")
+        );
+        assert_eq!(b.get("sticker_ids").unwrap().as_list().len(), 3);
+    }
+
+    #[test]
     fn end_to_end() {
         let mut w = World::new();
         w.cfg.plugins.fake_nitro.enabled = true;
@@ -136,6 +203,7 @@ mod tests {
                 r#"{"content":"<:ember:111111> <:other:999999>","nonce":"1"}"#,
             )),
             body_changed: false,
+            reply: None,
         };
         FakeNitro.on_request(&mut w.cx(), &mut req);
         assert!(req.body_changed);
@@ -150,6 +218,7 @@ mod tests {
                 r#"{"content":"<:other:999999>"}"#,
             )),
             body_changed: false,
+            reply: None,
         };
         FakeNitro.on_request(&mut w.cx(), &mut req);
         assert!(!req.body_changed);

@@ -238,6 +238,12 @@ where
                 };
                 u_tx.send(msg).await?;
             }
+            _ = app.outbox_ready.notified() => {
+                let out = std::mem::take(&mut app.account.lock().unwrap().outbox);
+                for p in out {
+                    c_tx.send(frame(codec, Some(&mut deflater), codec.encode(&p))?).await?;
+                }
+            }
             Ok(()) = reloads.changed() => {
                 // Re-send your status when a setting that filters it changes, so it applies at once.
                 let now = presence_settings(&app.cfg());
@@ -256,4 +262,74 @@ where
     let _ = c_tx.close().await;
     let _ = u_tx.close().await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Config, Paths};
+    use crate::plugins::Request as PReq;
+    use crate::plugins::testing::j;
+
+    /// A client and a server on either side of the real bridge: full server data is asked for, and a
+    /// `/pin` reaches the client without waiting for Discord to send something.
+    #[tokio::test]
+    async fn pins_a_dm_through_the_bridge() {
+        let dir = std::env::temp_dir().join(format!("ashcord-bridge-{}", std::process::id()));
+        let paths = Paths {
+            config: dir.join("config.toml"),
+            data: dir.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.plugins.pin_dms.enabled = true;
+        cfg.save(&paths.config).unwrap();
+        let app = App::new(paths, cfg, false).unwrap();
+
+        let (a, b) = tokio::io::duplex(1 << 16);
+        let (c, d) = tokio::io::duplex(1 << 16);
+        let mut client = WebSocketStream::from_raw_socket(a, Role::Client, None).await;
+        let to_client = WebSocketStream::from_raw_socket(b, Role::Server, None).await;
+        let to_server = WebSocketStream::from_raw_socket(c, Role::Client, None).await;
+        let mut server = WebSocketStream::from_raw_socket(d, Role::Server, None).await;
+        let codec = Codec::from_query("encoding=json&v=9").unwrap();
+        tokio::spawn(bridge(app.clone(), to_client, to_server, codec));
+
+        let read = |m: Message| j(m.to_text().unwrap());
+        client
+            .send(Message::text(
+                r#"{"op":2,"d":{"token":"t","client_state":{"guild_versions":{"10":"5"}}}}"#,
+            ))
+            .await
+            .unwrap();
+        let identify = read(server.next().await.unwrap().unwrap());
+        assert_eq!(
+            identify.at(&["d", "client_state", "guild_versions"]),
+            Some(&Val::map())
+        );
+        assert_eq!(identify.str_at(&["d", "token"]), Some("t"));
+
+        server
+            .send(Message::text(
+                r#"{"op":0,"s":1,"t":"READY","d":{"user":{"id":"1"},"user_guild_settings":{"entries":[]}}}"#,
+            ))
+            .await
+            .unwrap();
+        client.next().await.unwrap().unwrap();
+
+        let mut req = PReq {
+            method: "POST".into(),
+            route: "/channels/20/messages".into(),
+            body: Some(j(r#"{"content":"/pin"}"#)),
+            body_changed: false,
+            reply: None,
+        };
+        assert_eq!(app.on_request(&mut req), Some(200));
+        let wait = std::time::Duration::from_secs(5);
+        let m = tokio::time::timeout(wait, client.next()).await.unwrap();
+        let pushed = read(m.unwrap().unwrap());
+        assert_eq!(pushed.str_at(&["t"]), Some("USER_GUILD_SETTINGS_UPDATE"));
+        let o = &pushed.at(&["d", "channel_overrides"]).unwrap().as_list()[0];
+        assert_eq!(o.str_at(&["channel_id"]), Some("20"));
+        std::fs::remove_dir_all(dir).ok();
+    }
 }

@@ -59,6 +59,7 @@ mod tests {
             route: "/channels/1/messages".into(),
             body: Some(j(r#"{"content":"/rules"}"#)),
             body_changed: false,
+            reply: None,
         };
         CustomCommands.on_request(&mut w.cx(), &mut req);
         assert_eq!(req.body.unwrap().str_at(&["content"]), Some("Read #rules"));
@@ -67,6 +68,7 @@ mod tests {
             route: "/channels/1/messages".into(),
             body: Some(j(r#"{"content":"/nope"}"#)),
             body_changed: false,
+            reply: None,
         };
         CustomCommands.on_request(&mut w.cx(), &mut req);
         assert!(!req.body_changed);

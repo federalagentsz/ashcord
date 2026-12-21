@@ -20,6 +20,8 @@ pub struct App {
     pub upstream_tls: Arc<rustls::ClientConfig>,
     /// Bumped on every config reload.
     pub reloads: watch::Sender<u64>,
+    /// Rung when `account.outbox` has events for the client.
+    pub outbox_ready: tokio::sync::Notify,
     /// Decode (and re-encode) the gateway even when no plugin needs it (self-test).
     pub force_decode: bool,
     pub stats: Stats,
@@ -63,6 +65,7 @@ impl App {
             server_tls,
             upstream_tls: upstream_tls(None),
             reloads: watch::channel(0).0,
+            outbox_ready: tokio::sync::Notify::new(),
             force_decode,
             stats: Stats::default(),
         }))
@@ -87,6 +90,10 @@ impl App {
                 last = now;
                 match Config::load(&app.paths.config) {
                     Ok(c) => {
+                        // Let the next connection refresh what the old settings changed.
+                        if app.gateway_active() {
+                            app.account.lock().unwrap().stale = true;
+                        }
                         *app.cfg.write().unwrap() = Arc::new(c);
                         app.reloads.send_modify(|n| *n += 1);
                         tracing::info!("config reloaded");
@@ -106,7 +113,9 @@ impl App {
 
     pub fn gateway_active(&self) -> bool {
         let cfg = self.cfg();
-        self.force_decode || self.active(&cfg).any(|p| p.uses_gateway())
+        self.force_decode
+            || self.active(&cfg).any(|p| p.uses_gateway())
+            || self.account.lock().unwrap().stale
     }
 
     pub fn wants_request(&self, method: &str, route: &str) -> bool {
@@ -130,6 +139,9 @@ impl App {
         };
         for p in self.active(&cfg) {
             if let Some(status) = p.on_request(&mut cx, req) {
+                if !cx.account.outbox.is_empty() {
+                    self.outbox_ready.notify_one();
+                }
                 tracing::debug!(
                     "{}: answered {} {} locally ({status})",
                     p.info().id,
@@ -189,12 +201,13 @@ impl App {
     pub fn on_send(&self, payload: &mut Val) -> bool {
         let cfg = self.cfg();
         let mut account = self.account.lock().unwrap();
+        let mut changed = payload.get("op").and_then(Val::as_i64) == Some(2)
+            && account.request_full_sync(payload);
         let mut cx = Cx {
             cfg: &cfg,
             account: &mut account,
             paths: &self.paths,
         };
-        let mut changed = false;
         for p in self.active(&cfg) {
             changed |= p.on_send(&mut cx, payload);
         }

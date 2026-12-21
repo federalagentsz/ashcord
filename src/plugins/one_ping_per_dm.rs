@@ -103,6 +103,7 @@ mod tests {
             route: "/channels/50/messages/9/ack".into(),
             body: None,
             body_changed: false,
+            reply: None,
         };
         p.on_request(&mut w.cx(), &mut ack);
         assert!(!w.dispatch(&p, MSG).changed);

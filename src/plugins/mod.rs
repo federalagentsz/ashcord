@@ -13,6 +13,7 @@ mod custom_commands;
 mod custom_idle;
 mod custom_rpc;
 mod disable_call_idle;
+mod edit_users;
 mod experiments;
 mod fake_nitro;
 mod fake_profile_themes;
@@ -20,6 +21,7 @@ mod friends_since;
 mod game_activity;
 mod i_love_spam;
 mod ignore_activities;
+mod message_link_embeds;
 mod message_logger;
 mod mutual_group_dms;
 mod no_blocked_messages;
@@ -28,13 +30,23 @@ mod no_reply_mention;
 mod no_track;
 mod one_ping_per_dm;
 mod override_forum_defaults;
+mod pin_dms;
+mod platform_indicators;
+mod preview_message;
 mod relationship_notifier;
 mod send_timestamps;
+mod server_info;
+mod show_me_your_name;
+mod show_timeout_duration;
 mod silent_message_toggle;
 mod silent_typing;
 mod spotify_share_commands;
+mod summaries;
 mod text_replace;
 mod unindent;
+mod user_voice_show;
+mod vc_narrator;
+mod view_raw;
 mod voice_messages;
 
 pub use fake_profile_themes::encode as theme_code;
@@ -51,6 +63,8 @@ pub struct Request {
     pub route: String,
     pub body: Option<Val>,
     pub body_changed: bool,
+    /// The answer to give with the status `on_request` returns (none = an empty answer).
+    pub reply: Option<Val>,
 }
 
 /// One server → client gateway payload. Plugins may change it, add payloads after it, or drop it.
@@ -124,6 +138,9 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(silent_typing::SilentTyping),
         // Before the plugins that hide games, so it still sees them.
         Box::new(auto_dnd_while_playing::AutoDndWhilePlaying),
+        // Before message_logger, which adds notes to the text of messages.
+        Box::new(view_raw::ViewRaw),
+        Box::new(message_link_embeds::MessageLinkEmbeds),
         Box::new(message_logger::MessageLogger::default()),
         Box::new(fake_nitro::FakeNitro),
         Box::new(relationship_notifier::RelationshipNotifier),
@@ -148,9 +165,22 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(no_blocked_messages::NoBlockedMessages::default()),
         Box::new(no_reply_mention::NoReplyMention),
         Box::new(one_ping_per_dm::OnePingPerDm::default()),
+        // Before the plugins that rewrite what you send: these commands never go out.
+        Box::new(pin_dms::PinDms::default()),
+        Box::new(server_info::ServerInfo),
+        Box::new(summaries::Summaries),
+        Box::new(platform_indicators::PlatformIndicators::default()),
+        Box::new(user_voice_show::UserVoiceShow),
+        Box::new(show_timeout_duration::ShowTimeoutDuration),
+        Box::new(show_me_your_name::ShowMeYourName),
+        // After show_me_your_name, so a name you chose wins.
+        Box::new(edit_users::EditUsers),
+        Box::new(vc_narrator::VcNarrator::default()),
         Box::new(custom_commands::CustomCommands),
         Box::new(text_replace::TextReplace),
         Box::new(override_forum_defaults::OverrideForumDefaults),
+        // After the plugins that rewrite what you send, so the preview shows their work.
+        Box::new(preview_message::PreviewMessage),
         // After voice_messages, which looks uploads up by their original name.
         Box::new(anonymise_file_names::AnonymiseFileNames),
     ]
@@ -167,6 +197,51 @@ pub fn outgoing_text(req: &mut Request) -> Option<(&mut Val, String)> {
     let body = req.body.as_mut()?;
     let text = body.str_at(&["content"])?.to_string();
     Some((body, text))
+}
+
+/// What follows `name` if `req` sends a new message that is that command: `/pin`, `/preview some text`.
+pub fn command(req: &Request, name: &str) -> Option<(u64, String)> {
+    if req.method != "POST" || !req.route.trim_end_matches('/').ends_with("/messages") {
+        return None;
+    }
+    let channel = message_route_channel(&req.route)?;
+    let rest = req
+        .body
+        .as_ref()?
+        .str_at(&["content"])?
+        .strip_prefix(name)?;
+    (rest.is_empty() || rest.starts_with(char::is_whitespace))
+        .then(|| (channel, rest.trim().to_string()))
+}
+
+/// Answer a message you send with one only you can see, instead of sending it. It has the shape of the
+/// client's own local bot messages (user 1).
+pub fn reply(req: &mut Request, channel: u64, text: &str) -> Option<u16> {
+    let now = chrono::Utc::now();
+    let id = ((now.timestamp_millis() - DISCORD_EPOCH_MS) << 22).to_string();
+    let nonce = req.body.as_ref().and_then(|b| b.str_at(&["nonce"]));
+    req.reply = Some(Val::from_json(serde_json::json!({
+        "id": id, "nonce": nonce, "type": 0, "flags": 64, "channel_id": channel.to_string(),
+        "content": text, "timestamp": now.to_rfc3339(), "edited_timestamp": null,
+        "author": {"id": "1", "username": "Ashcord", "discriminator": "0000", "avatar": "clyde", "bot": true},
+        "attachments": [], "embeds": [], "components": [], "mentions": [], "mention_roles": [],
+        "mention_everyone": false, "pinned": false, "tts": false,
+    })));
+    Some(200)
+}
+
+const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
+
+/// When a Discord ID was made.
+pub fn created_at(id: u64) -> Option<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::from_timestamp_millis((id >> 22) as i64 + DISCORD_EPOCH_MS)
+}
+
+/// The messages in an event or API answer that carries some.
+pub fn is_history(method: &str, route: &str) -> bool {
+    method == "GET"
+        && message_route_channel(route).is_some()
+        && route.trim_end_matches('/').ends_with("/messages")
 }
 
 /// The data of a presence update you send (op 3), if `payload` is one.

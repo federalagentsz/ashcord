@@ -91,6 +91,7 @@ mod tests {
             route: "/channels/5/messages".into(),
             body: Some(j(body)),
             body_changed: false,
+            reply: None,
         }
     }
 

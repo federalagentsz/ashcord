@@ -34,6 +34,7 @@ mod tests {
             route: "/channels/9/typing".into(),
             body: None,
             body_changed: false,
+            reply: None,
         };
         assert_eq!(SilentTyping.on_request(&mut w.cx(), &mut r), Some(204));
         r.route = "/channels/9/messages".into();
