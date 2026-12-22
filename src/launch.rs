@@ -76,10 +76,11 @@ fn detect(flag: &str) -> Result<Command> {
 #[cfg(target_os = "macos")]
 fn detect(flag: &str) -> Result<Command> {
     for app in ["Discord", "Discord Canary", "Discord PTB"] {
-        let p = PathBuf::from(format!("/Applications/{app}.app/Contents/MacOS/{app}"));
-        if p.is_file() {
-            let mut c = Command::new(p);
-            c.arg(flag);
+        let p = PathBuf::from(format!("/Applications/{app}.app"));
+        if p.is_dir() {
+            // Not the program inside it: as a child of the terminal, macOS keeps Discord from its own files.
+            let mut c = Command::new("/usr/bin/open");
+            c.arg("-a").arg(p).args(["--args", flag]);
             return Ok(c);
         }
     }
