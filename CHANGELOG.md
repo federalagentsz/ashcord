@@ -48,6 +48,8 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
   (that connection loads a little slower), which also clears what a plugin left in the client's cache.
 - NoTrack: `allow_badge_tracking` (on by default, as in Vencord) lets the game and stream events that
   badges and quests count through. Everything else is still blocked.
+- Message logger: **Clear Deleted Messages** when you right-click a message, DM, group or channel. Deleted
+  text is red with the `overlay` style too, and changing the style also changes messages already on screen.
 - Fixed on macOS: `ashcord launch` opens Discord as an app of its own. Started from the terminal directly,
   macOS kept it from its own files ("Operation not permitted").
 - Plugins can change API answers (`on_response`), not just read them.

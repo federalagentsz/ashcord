@@ -491,14 +491,38 @@ menu("edit_users", ["user-context", "user-profile-overflow-menu"], ({ user }) =>
 const DELETED = 1 << 30;
 const deleted = el("style", {}), rowOf = (channel, id) => `#chat-messages-${channel}-${id}`;
 document.head.append(deleted, el("style", {}, ".ashcord-edit { color: var(--text-muted, #949ba4); }"));
-const edits = new Map();
-onStart(() => flux().subscribe("MESSAGE_UPDATE", ({ message: m }) => {
-  if (!(m.flags & DELETED) || !on("message_logger")) return;
-  const row = rowOf(m.channel_id, m.id);
-  deleted.append(options("message_logger").delete_style === "overlay"
-    ? `${row} { background: #f23f4226; }\n`
-    : `${row} [id^="message-content-"], ${row} [id^="message-content-"] * { color: #f0474a !important; }\n${row} img, ${row} video { opacity: .5; }\n${row}:not(:has([id^="message-content-"] > *)) { background: #f23f4226; }\n`);
-}));
+const edits = new Map(), deletedRows = new Set();
+/** Deleted text is red in both styles; "overlay" has a red background too, and so do messages without text. */
+const drawDeleted = () => {
+  const { enabled, delete_style } = options("message_logger");
+  deleted.textContent = enabled ? [...deletedRows].map(row => `${row} [id^="message-content-"], ${row} [id^="message-content-"] * { color: #f0474a !important; }
+${row} img, ${row} video { opacity: .5; }
+${row}${delete_style === "overlay" ? "" : ':not(:has([id^="message-content-"] > *))'} { background: #f23f4226; }`).join("\n") : "";
+};
+onStart(() => {
+  subscribe(drawDeleted);
+  flux().subscribe("MESSAGE_UPDATE", ({ message: m }) => {
+    if (!(m.flags & DELETED)) return;
+    deletedRows.add(rowOf(m.channel_id, m.id));
+    drawDeleted();
+  });
+});
+/** Take a deleted message off the screen for good. */
+const forget = m => {
+  edits.delete(m.id);
+  deletedRows.delete(rowOf(m.channel_id, m.id));
+  flux().dispatch({ type: "MESSAGE_DELETE", channelId: m.channel_id, id: m.id, mlDeleted: true });
+};
+const clearDeleted = channel => {
+  const gone = channel ? store("MessageStore").getMessages(channel.id).toArray().filter(m => m.flags & DELETED) : [];
+  return gone.length > 0 && item("clear-deleted", `Clear Deleted Messages (${gone.length})`, () => {
+    gone.forEach(forget);
+    drawDeleted();
+  }, { color: "danger" });
+};
+menu("message_logger", ["channel-context", "thread-context", "gdm-context"], ({ channel }) => clearDeleted(channel));
+// Someone's menu in a server is about them, not about the channel you're in.
+menu("message_logger", ["user-context"], ({ channel }) => !channel?.guild_id && clearDeleted(channel));
 onStart(() => flux().addInterceptor(({ type, message: m }) => {
   if (type !== "MESSAGE_UPDATE" || typeof m?.content !== "string" || !on("message_logger")) return false;
   const old = store("MessageStore").getMessage(m.channel_id, m.id);
@@ -517,10 +541,12 @@ menu("message_logger", ["message", "message-actions"], ({ message: m }) => [
   edits.has(m.id) && item("history", "Message Edit History", () => dialog("Edit history",
     [...edits.get(m.id), { content: m.content, at: m.editedTimestamp ?? Date.now() }].flatMap(e => [el("h2", {}, dateTime(e.at)), el("pre", {}, e.content)]))),
   (m.flags & DELETED || edits.has(m.id)) && item("forget", "Remove Message History", () => {
+    if (m.flags & DELETED) return forget(m);
     edits.delete(m.id);
-    // Gone for good if it was deleted; otherwise only drawn again without its old versions.
-    flux().dispatch(m.flags & DELETED ? { type: "MESSAGE_DELETE", channelId: m.channel_id, id: m.id, mlDeleted: true } : { type: "MESSAGE_UPDATE", message: { id: m.id, channel_id: m.channel_id, flags: m.flags } });
+    // Drawn again without its old versions.
+    flux().dispatch({ type: "MESSAGE_UPDATE", message: { id: m.id, channel_id: m.channel_id, flags: m.flags } });
   }, { color: "danger" }),
+  clearDeleted(store("ChannelStore").getChannel(m.channel_id)),
 ]);
 
 // ---- blur_nsfw ----

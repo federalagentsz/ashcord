@@ -27,7 +27,7 @@ const CHOICES = {
   "auto_dnd_while_playing.status": { dnd: "Do Not Disturb", idle: "Idle", invisible: "Invisible" },
   "override_forum_defaults.layout": { list: "List", gallery: "Gallery" },
   "override_forum_defaults.sort_order": { activity: "Latest activity", created: "Creation date" },
-  "message_logger.delete_style": { text: "Red text", overlay: "Red background" },
+  "message_logger.delete_style": { text: "Red text", overlay: "Red text and background" },
   "server_list_indicators.mode": { friends: "Online friends", servers: "Number of servers", both: "Both" },
   "no_server_emojis.mode": { unicode: "Only standard emoji", current: "Standard emoji and those of the server you're in" },
   "custom_rpc.kind": ["Playing", "Streaming", "Listening to", "Watching", "Competing in"],

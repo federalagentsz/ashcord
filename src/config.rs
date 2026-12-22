@@ -564,7 +564,7 @@ pub struct MessageLogger {
     /// Keep your own deleted and edited messages as they are.
     pub ignore_self: bool,
     pub ignore_bots: bool,
-    /// How deleted messages look: "text" (red text) or "overlay" (red background).
+    /// How deleted messages look: "text" (red text) or "overlay" (red text and background).
     pub delete_style: String,
     /// Show earlier versions with edited messages.
     pub show_edits: bool,
