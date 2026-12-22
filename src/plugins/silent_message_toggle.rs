@@ -8,18 +8,11 @@
 use super::{Cx, Info, Plugin, Request, message_route_channel};
 use crate::config::Config;
 use crate::val::Val;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 /// Message flag SUPPRESS_NOTIFICATIONS.
 const SILENT: i64 = 1 << 12;
 
-#[derive(Default)]
-pub struct SilentMessageToggle {
-    /// When the switch turned itself off. The config file is re-read every two seconds, so for a
-    /// moment after that the old config (switch on) is still the one in use.
-    spent: Mutex<Option<Instant>>,
-}
+pub struct SilentMessageToggle;
 
 fn is_send(method: &str, route: &str) -> bool {
     // Only new messages: an edit can't change notifications that were already sent.
@@ -42,7 +35,7 @@ impl Plugin for SilentMessageToggle {
         Info {
             id: "silent_message_toggle",
             vencord: "SilentMessageToggle",
-            about: "While on, messages you send don't notify anyone",
+            about: "A button next to the chat box sends your next message without a notification",
         }
     }
     fn enabled(&self, cfg: &Config) -> bool {
@@ -55,26 +48,10 @@ impl Plugin for SilentMessageToggle {
         if !is_send(&req.method, &req.route) {
             return None;
         }
-        let auto = cx.cfg.plugins.silent_message_toggle.auto_disable;
-        let mut spent = self.spent.lock().unwrap();
-        if auto && spent.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
-            return None;
-        }
-        let body = req.body.as_mut()?;
-        req.body_changed |= make_silent(body);
-        if auto {
-            *spent = Some(Instant::now());
-            let path = &cx.paths.config;
-            let res = Config::load(path).and_then(|mut c| {
-                c.plugins.silent_message_toggle.enabled = false;
-                c.save(path)
-            });
-            match res {
-                Ok(()) => tracing::info!("silent_message_toggle: sent one silent message, now off"),
-                Err(e) => {
-                    tracing::warn!("silent_message_toggle: couldn't switch itself off: {e:#}")
-                }
-            }
+        let o = &cx.cfg.plugins.silent_message_toggle;
+        if o.active {
+            req.body_changed |= make_silent(req.body.as_mut()?);
+            req.spent = o.auto_disable;
         }
         None
     }
@@ -102,34 +79,21 @@ mod tests {
     }
 
     #[test]
-    fn marks_silent_and_switches_off() {
+    fn marks_silent_while_the_button_is_on() {
         let mut w = World::new();
-        w.cfg.plugins.silent_message_toggle.enabled = true;
-        w.cfg.save(&w.paths.config).unwrap();
-        let p = SilentMessageToggle::default();
-
-        let mut req = send(r#"{"content":"hi","flags":0}"#);
+        let p = SilentMessageToggle;
+        let mut req = send(r#"{"content":"hi","flags":4}"#);
         p.on_request(&mut w.cx(), &mut req);
-        assert!(req.body_changed);
-        assert_eq!(req.body.unwrap().get("flags"), Some(&Val::Int(4096)));
-        assert!(
-            !Config::load(&w.paths.config)
-                .unwrap()
-                .plugins
-                .silent_message_toggle
-                .enabled
-        );
+        assert!(!req.body_changed && !req.spent);
 
-        // The next message, sent before the config reload, isn't silenced.
-        let mut req = send(r#"{"content":"again"}"#);
+        w.cfg.plugins.silent_message_toggle.active = true;
         p.on_request(&mut w.cx(), &mut req);
-        assert!(!req.body_changed);
-
-        // Without auto_disable every message is silent; other flags are kept.
-        w.cfg.plugins.silent_message_toggle.auto_disable = false;
-        let mut req = send(r#"{"content":"x","flags":4}"#);
-        p.on_request(&mut w.cx(), &mut req);
+        assert!(req.body_changed && req.spent);
         assert_eq!(req.body.unwrap().get("flags"), Some(&Val::Int(4100)));
-        std::fs::remove_dir_all(&w.paths.data).ok();
+
+        w.cfg.plugins.silent_message_toggle.auto_disable = false;
+        let mut req = send(r#"{"content":"hi"}"#);
+        p.on_request(&mut w.cx(), &mut req);
+        assert!(req.body_changed && !req.spent);
     }
 }

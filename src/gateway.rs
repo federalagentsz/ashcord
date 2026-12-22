@@ -150,8 +150,8 @@ fn frame(codec: Codec, deflater: Option<&mut Deflater>, plain: Vec<u8>) -> Resul
 fn presence_settings(cfg: &crate::config::Config) -> String {
     let p = &cfg.plugins;
     format!(
-        "{}{:?}{:?}{:?}",
-        p.game_activity_toggle.enabled, p.ignore_activities, p.custom_rpc, p.auto_dnd_while_playing
+        "{:?}{:?}{:?}{:?}",
+        p.game_activity_toggle, p.ignore_activities, p.custom_rpc, p.auto_dnd_while_playing
     )
 }
 

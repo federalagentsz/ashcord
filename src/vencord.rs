@@ -36,8 +36,15 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     cfg.plugins.unindent.enabled = on("Unindent");
     let p = &mut cfg.plugins;
     p.clear_urls.enabled = on("ClearURLs");
-    p.send_timestamps.enabled = on("SendTimestamps")
-        && opt("SendTimestamps", "replaceMessageContents").and_then(|v| v.as_bool()) != Some(false);
+    p.send_timestamps.enabled = on("SendTimestamps");
+    if let Some(b) = opt("SendTimestamps", "replaceMessageContents").and_then(|v| v.as_bool()) {
+        p.send_timestamps.replace_times = b;
+    }
+    p.silent_message_toggle.enabled = on("SilentMessageToggle");
+    if let Some(b) = opt("SilentMessageToggle", "autoDisable").and_then(|v| v.as_bool()) {
+        p.silent_message_toggle.auto_disable = b;
+    }
+    p.reveal_all_spoilers.enabled = on("RevealAllSpoilers");
     p.experiments.enabled = on("Experiments");
     p.spotify_share_commands.enabled = on("SpotifyShareCommands");
     p.friends_since.enabled = on("FriendsSince");
@@ -116,7 +123,6 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     p.dearrow.enabled = on("Dearrow");
     p.message_latency.enabled = on("MessageLatency");
     p.music_rich_presence.enabled = on("MusicRichPresence");
-    // Not RevealAllSpoilers: in Vencord it opens spoilers when you click one, in Ashcord always.
     if let Some(n) = opt("MessageLatency", "latency").and_then(|v| v.as_u64()) {
         p.message_latency.seconds = n as u32;
     }
@@ -146,7 +152,6 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     }
     // CustomRPC profiles, TextReplace rules and CustomCommands tags live in Vencord's data store,
     // not settings.json, so set those up in config.toml.
-    // SilentMessageToggle isn't copied: in Vencord, on means "has a button"; here it silences messages.
 
     let ia = &mut cfg.plugins.ignore_activities;
     ia.enabled = on("IgnoreActivities");
@@ -198,6 +203,11 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     if let Some(b) = opt("MessageLogger", "ignoreBots").and_then(|v| v.as_bool()) {
         ml.ignore_bots = b;
     }
+    if let Some(s) =
+        opt("MessageLogger", "deleteStyle").and_then(|v| v.as_str().map(str::to_string))
+    {
+        ml.delete_style = s;
+    }
 
     let fnit = &mut cfg.plugins.fake_nitro;
     fnit.enabled = on("FakeNitro");
@@ -230,6 +240,8 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
         "relationship_notifier",
         "clear_urls",
         "send_timestamps",
+        "silent_message_toggle",
+        "reveal_all_spoilers",
         "ignore_activities",
         "experiments",
         "spotify_share_commands",
@@ -289,7 +301,7 @@ mod tests {
     #[test]
     fn imports_matching_plugins() {
         let p = std::env::temp_dir().join(format!("ashcord-vencord-{}.json", std::process::id()));
-        std::fs::write(&p, r#"{"plugins":{"NoTrack":{"enabled":true},"MessageLogger":{"enabled":true,"ignoreSelf":false},
+        std::fs::write(&p, r#"{"plugins":{"NoTrack":{"enabled":true},"MessageLogger":{"enabled":true,"ignoreSelf":false,"deleteStyle":"overlay"},
             "FakeNitro":{"enabled":true,"emojiSize":64},"ShikiCodeblocks":{"enabled":true},
             "SendTimestamps":{"enabled":true,"replaceMessageContents":false},"ClearURLs":{"enabled":true},
             "IgnoreActivities":{"enabled":true,"ignoreListening":true,"listMode":1,"idsList":"1, 2",
@@ -307,8 +319,14 @@ mod tests {
         assert_eq!(c.plugins.fake_nitro.emoji_size, 64);
         assert!(!c.plugins.silent_typing.enabled);
         assert!(changes.contains(&"message_logger: on".to_string()));
-        assert!(c.plugins.clear_urls.enabled && !c.plugins.send_timestamps.enabled);
-        assert!(!c.plugins.silent_message_toggle.enabled);
+        assert!(c.plugins.clear_urls.enabled && c.plugins.send_timestamps.enabled);
+        assert!(!c.plugins.send_timestamps.replace_times);
+        let silent = &c.plugins.silent_message_toggle;
+        assert!(
+            silent.enabled && !silent.active,
+            "the button, not silent messages"
+        );
+        assert_eq!(c.plugins.message_logger.delete_style, "overlay");
         assert!(
             !c.plugins.custom_idle.enabled,
             "a 10-minute timeout isn't 'never idle'"

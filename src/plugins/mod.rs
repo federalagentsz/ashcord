@@ -8,10 +8,7 @@ use crate::val::Val;
 mod anonymise_file_names;
 mod auto_dnd_while_playing;
 mod better_sessions;
-mod blur_nsfw;
-mod call_timer;
 mod clear_urls;
-mod custom_commands;
 mod custom_idle;
 mod custom_rpc;
 mod dearrow;
@@ -20,46 +17,27 @@ mod edit_users;
 mod experiments;
 mod fake_nitro;
 mod fake_profile_themes;
-mod friends_since;
 mod game_activity;
 mod i_love_spam;
 mod ignore_activities;
 mod image_link;
-mod jump_to_top;
-mod media_links;
-mod message_latency;
 mod message_link_embeds;
 mod message_logger;
 pub mod music_rich_presence;
-mod mutual_group_dms;
 mod no_blocked_messages;
 mod no_profile_themes;
-mod no_reply_mention;
 mod no_track;
 mod one_ping_per_dm;
 mod override_forum_defaults;
-mod permissions_viewer;
-mod pin_dms;
-mod platform_indicators;
-mod preview_message;
 mod relationship_notifier;
-mod reveal_all_spoilers;
-mod review_db;
 mod send_timestamps;
-mod server_info;
-mod show_me_your_name;
-mod show_timeout_duration;
 mod silent_message_toggle;
 mod silent_typing;
 mod spotify_share_commands;
 mod summaries;
 mod text_replace;
 mod unindent;
-mod user_voice_show;
 mod vc_narrator;
-mod view_icons;
-mod view_raw;
-mod voice_messages;
 
 pub use fake_profile_themes::encode as theme_code;
 
@@ -69,9 +47,6 @@ pub struct Cx<'a> {
     pub paths: &'a Paths,
 }
 
-/// Text that takes a while to get (from another service).
-pub type Later = std::pin::Pin<Box<dyn Future<Output = String> + Send>>;
-
 /// A REST request on its way to Discord. `route` is the path without the `/api/vN` prefix.
 #[derive(Default)]
 pub struct Request {
@@ -79,10 +54,8 @@ pub struct Request {
     pub route: String,
     pub body: Option<Val>,
     pub body_changed: bool,
-    /// The answer to give with the status `on_request` returns (none = an empty answer).
-    pub reply: Option<Val>,
-    /// Waited for, then put in `reply` as its text.
-    pub later: Option<Later>,
+    /// Set by `silent_message_toggle` when its button should go back to off.
+    pub spent: bool,
 }
 
 /// One server → client gateway payload. Plugins may change it, add payloads after it, or drop it.
@@ -154,21 +127,139 @@ pub trait Plugin: Send + Sync {
     }
 }
 
+/// Plugins that only change what Discord's window shows or does: all of the work is in `src/client/`.
+/// ID, Vencord name and description.
+const IN_CLIENT: [(&str, &str, &str); 22] = [
+    (
+        "pin_dms",
+        "PinDMs",
+        "Right-click a DM to pin it in a named, coloured section at the top of the list",
+    ),
+    (
+        "view_raw",
+        "ViewRaw",
+        "See and copy the raw text and data of messages, users, servers and channels",
+    ),
+    (
+        "preview_message",
+        "PreviewMessage",
+        "A button next to the chat box shows your message as others would see it",
+    ),
+    (
+        "jump_to_top",
+        "JumpToTop",
+        "A button above the chat jumps to its first message",
+    ),
+    (
+        "view_icons",
+        "ViewIcons",
+        "Right-click a user, server or group to see its avatar, icon or banner in full size",
+    ),
+    (
+        "server_info",
+        "ServerInfo",
+        "Right-click a server for its details; shows member counts above the member list",
+    ),
+    (
+        "permissions_viewer",
+        "PermissionsViewer",
+        "Right-click a user, server or channel to see its roles and permissions",
+    ),
+    (
+        "media_links",
+        "MediaLinks",
+        "Download voice messages, search for an image, copy emoji and sticker links, see file names",
+    ),
+    (
+        "platform_indicators",
+        "PlatformIndicators",
+        "Icons show whether someone is on desktop, mobile, web or a console",
+    ),
+    (
+        "user_voice_show",
+        "UserVoiceShow",
+        "An icon shows who is in a voice channel; click it to go there",
+    ),
+    (
+        "show_timeout_duration",
+        "ShowTimeoutDuration",
+        "Shows next to someone's name how much longer they're timed out",
+    ),
+    (
+        "message_latency",
+        "MessageLatency",
+        "A clock marks messages that took long to send",
+    ),
+    (
+        "friends_since",
+        "FriendsSince",
+        "Profiles of friends show since when you're friends",
+    ),
+    (
+        "mutual_group_dms",
+        "MutualGroupDMs",
+        "Profiles list the group DMs you share",
+    ),
+    (
+        "review_db",
+        "ReviewDB",
+        "Profiles show reviews from ReviewDB (sends the user's ID to it)",
+    ),
+    (
+        "call_timer",
+        "CallTimer",
+        "Shows how long you've been in a call",
+    ),
+    (
+        "show_me_your_name",
+        "ShowMeYourName",
+        "Usernames next to nicknames in chat",
+    ),
+    (
+        "blur_nsfw",
+        "BlurNSFW",
+        "Blurs pictures in age-restricted channels until you point at them",
+    ),
+    (
+        "reveal_all_spoilers",
+        "RevealAllSpoilers",
+        "Ctrl+click a spoiler to open all in that message, Ctrl+Shift+click for the whole chat",
+    ),
+    (
+        "no_reply_mention",
+        "NoReplyMention",
+        "Replies start with the mention off; Shift+click Reply to start with it on",
+    ),
+    (
+        "custom_commands",
+        "CustomCommands",
+        "Your own / commands that send a text you've saved",
+    ),
+    (
+        "voice_messages",
+        "VoiceMessages",
+        "Turns on Discord's own voice message recorder (in the + menu, or Alt+R)",
+    ),
+];
+
+struct InClient(usize);
+
+impl Plugin for InClient {
+    fn info(&self) -> Info {
+        let (id, vencord, about) = IN_CLIENT[self.0];
+        Info { id, vencord, about }
+    }
+}
+
 pub fn all() -> Vec<Box<dyn Plugin>> {
-    vec![
+    let mut all: Vec<Box<dyn Plugin>> = vec![
         Box::new(no_track::NoTrack),
         Box::new(silent_typing::SilentTyping),
         // Before the plugins that hide games, so it still sees them.
         Box::new(auto_dnd_while_playing::AutoDndWhilePlaying),
-        Box::new(view_raw::ViewRaw),
-        Box::new(blur_nsfw::BlurNsfw),
-        // After blur_nsfw: with both on, spoilers are open.
-        Box::new(reveal_all_spoilers::RevealAllSpoilers),
         Box::new(image_link::ImageLink),
         Box::new(message_link_embeds::MessageLinkEmbeds),
         Box::new(message_logger::MessageLogger::default()),
-        // After message_logger, so it doesn't log the added line.
-        Box::new(message_latency::MessageLatency),
         Box::new(dearrow::Dearrow::default()),
         Box::new(fake_nitro::FakeNitro),
         Box::new(relationship_notifier::RelationshipNotifier),
@@ -176,13 +267,10 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(unindent::Unindent),
         Box::new(clear_urls::ClearUrls::default()),
         Box::new(send_timestamps::SendTimestamps),
-        Box::new(silent_message_toggle::SilentMessageToggle::default()),
+        Box::new(silent_message_toggle::SilentMessageToggle),
         Box::new(ignore_activities::IgnoreActivities),
         Box::new(experiments::Experiments),
         Box::new(spotify_share_commands::SpotifyShareCommands::default()),
-        Box::new(friends_since::FriendsSince::default()),
-        Box::new(mutual_group_dms::MutualGroupDms),
-        Box::new(voice_messages::VoiceMessages::default()),
         Box::new(disable_call_idle::DisableCallIdle),
         Box::new(better_sessions::BetterSessions),
         Box::new(custom_idle::CustomIdle::default()),
@@ -192,33 +280,17 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(no_profile_themes::NoProfileThemes),
         Box::new(i_love_spam::ILoveSpam),
         Box::new(no_blocked_messages::NoBlockedMessages::default()),
-        Box::new(no_reply_mention::NoReplyMention),
         Box::new(one_ping_per_dm::OnePingPerDm::default()),
-        // Before the plugins that rewrite what you send: these commands never go out.
-        Box::new(pin_dms::PinDms),
-        Box::new(jump_to_top::JumpToTop),
-        Box::new(call_timer::CallTimer::default()),
-        Box::new(media_links::MediaLinks),
-        Box::new(view_icons::ViewIcons::default()),
-        Box::new(permissions_viewer::PermissionsViewer::default()),
-        Box::new(review_db::ReviewDb),
-        Box::new(server_info::ServerInfo),
         Box::new(summaries::Summaries),
-        Box::new(platform_indicators::PlatformIndicators::default()),
-        Box::new(user_voice_show::UserVoiceShow),
-        Box::new(show_timeout_duration::ShowTimeoutDuration),
-        Box::new(show_me_your_name::ShowMeYourName),
-        // After show_me_your_name, so a name you chose wins.
         Box::new(edit_users::EditUsers),
         Box::new(vc_narrator::VcNarrator::default()),
-        Box::new(custom_commands::CustomCommands),
         Box::new(text_replace::TextReplace),
         Box::new(override_forum_defaults::OverrideForumDefaults),
-        // After the plugins that rewrite what you send, so the preview shows their work.
-        Box::new(preview_message::PreviewMessage),
         // After voice_messages, which looks uploads up by their original name.
         Box::new(anonymise_file_names::AnonymiseFileNames),
-    ]
+    ];
+    all.extend((0..IN_CLIENT.len()).map(|i| Box::new(InClient(i)) as Box<dyn Plugin>));
+    all
 }
 
 /// The message content of a send or edit (`POST`/`PATCH /channels/{id}/messages`), for plugins that
@@ -234,71 +306,11 @@ pub fn outgoing_text(req: &mut Request) -> Option<(&mut Val, String)> {
     Some((body, text))
 }
 
-/// What follows `name` if `req` sends a new message that is that command: `/pin`, `/preview some text`.
-pub fn command(req: &Request, name: &str) -> Option<(u64, String)> {
-    if req.method != "POST" || !req.route.trim_end_matches('/').ends_with("/messages") {
-        return None;
-    }
-    let channel = message_route_channel(&req.route)?;
-    let rest = req
-        .body
-        .as_ref()?
-        .str_at(&["content"])?
-        .strip_prefix(name)?;
-    (rest.is_empty() || rest.starts_with(char::is_whitespace))
-        .then(|| (channel, rest.trim().to_string()))
-}
-
-/// Answer a message you send with one only you can see, instead of sending it. It has the shape of the
-/// client's own local bot messages (user 1).
-pub fn reply(req: &mut Request, channel: u64, text: &str) -> Option<u16> {
-    let now = chrono::Utc::now();
-    let id = ((now.timestamp_millis() - DISCORD_EPOCH_MS) << 22).to_string();
-    let nonce = req.body.as_ref().and_then(|b| b.str_at(&["nonce"]));
-    req.reply = Some(Val::from_json(serde_json::json!({
-        "id": id, "nonce": nonce, "type": 0, "flags": 64, "channel_id": channel.to_string(),
-        "content": text, "timestamp": now.to_rfc3339(), "edited_timestamp": null,
-        "author": {"id": "1", "username": "Ashcord", "discriminator": "0000", "avatar": "clyde", "bot": true},
-        "attachments": [], "embeds": [], "components": [], "mentions": [], "mention_roles": [],
-        "mention_everyone": false, "pinned": false, "tts": false,
-    })));
-    Some(200)
-}
-
-/// The message that a command was sent as a reply to, or what to tell the user.
-pub fn replied<'a>(account: &'a Account, req: &Request) -> Result<&'a Val, &'static str> {
-    let id = req
-        .body
-        .as_ref()
-        .and_then(|b| b.id_at(&["message_reference", "message_id"]))
-        .ok_or("Send this as a reply to a message.")?;
-    account
-        .seen(id)
-        .ok_or("Ashcord hasn't seen that message. Press Ctrl+R, open the channel and try again.")
-}
-
-/// Who a command is about: a mention or user ID after it, or the author of the message it replies to.
-pub fn target_user(account: &Account, req: &Request, args: &str) -> Option<u64> {
-    let id = args
-        .trim_start_matches(['<', '@', '!'])
-        .trim_end_matches('>');
-    id.parse()
-        .ok()
-        .or_else(|| replied(account, req).ok()?.id_at(&["author", "id"]))
-}
-
 /// The message in a new-message or edit event.
 pub fn event_message(d: &mut Dispatch) -> Option<&mut Val> {
     matches!(d.event(), Some("MESSAGE_CREATE" | "MESSAGE_UPDATE"))
         .then(|| d.data())
         .flatten()
-}
-
-const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
-
-/// When a Discord ID was made.
-pub fn created_at(id: u64) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::from_timestamp_millis((id >> 22) as i64 + DISCORD_EPOCH_MS)
 }
 
 /// The messages in an event or API answer that carries some.
@@ -322,25 +334,6 @@ pub fn profile_route_user(method: &str, route: &str) -> Option<u64> {
     match (method, seg.as_slice()) {
         ("GET", ["users", id, "profile"]) => id.parse().ok(),
         _ => None,
-    }
-}
-
-/// Add a line under the "About me" a profile answer shows (the server profile's, if it has one).
-pub fn add_profile_line(profile: &mut Val, line: &str) {
-    for path in [&["user_profile"][..], &["guild_member_profile"][..]] {
-        let Some(p) = path.iter().try_fold(&mut *profile, |v, k| v.get_mut(k)) else {
-            continue;
-        };
-        let bio = p.str_at(&["bio"]).unwrap_or("").to_string();
-        if path[0] == "guild_member_profile" && bio.is_empty() {
-            continue; // An empty server bio shows the main one.
-        }
-        let joined = if bio.is_empty() {
-            line.to_string()
-        } else {
-            format!("{bio}\n\n{line}")
-        };
-        p.set("bio", Val::Str(joined));
     }
 }
 
@@ -422,19 +415,6 @@ pub mod testing {
             }
             p.on_dispatch(&mut self.cx(), &mut d);
             d
-        }
-        /// Send `text` in channel 11 as a reply to message 500, and get the plugin's local answer.
-        pub fn command(&mut self, p: &dyn Plugin, text: &str) -> Option<String> {
-            let mut req = Request {
-                method: "POST".into(),
-                route: "/channels/11/messages".into(),
-                body: Some(Val::from_json(serde_json::json!({
-                    "content": text, "message_reference": {"message_id": "500"},
-                }))),
-                ..Default::default()
-            };
-            p.on_request(&mut self.cx(), &mut req)?;
-            Some(req.reply?.str_at(&["content"])?.to_string())
         }
     }
 }

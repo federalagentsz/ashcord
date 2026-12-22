@@ -106,13 +106,14 @@ impl App {
     }
 
     /// Change a setting from inside Ashcord: on disk, and in use at once.
-    pub fn update_config(&self, change: impl Fn(&mut Config)) -> Result<()> {
+    pub fn update_config(&self, change: impl Fn(&mut Config) -> Result<()>) -> Result<()> {
         let mut in_use = self.cfg.write().unwrap();
         // The file may have other changes that aren't loaded yet: keep them, and leave them to the reload.
         let mut saved = Config::load(&self.paths.config)?;
-        change(&mut saved);
+        change(&mut saved)?;
         saved.save(&self.paths.config)?;
-        change(Arc::make_mut(&mut in_use));
+        change(Arc::make_mut(&mut in_use))?;
+        self.reloads.send_modify(|n| *n += 1);
         Ok(())
     }
 
@@ -152,7 +153,17 @@ impl App {
             paths: &self.paths,
         };
         for p in self.active(&cfg) {
-            if let Some(status) = p.on_request(&mut cx, req) {
+            let answer = p.on_request(&mut cx, req);
+            if std::mem::take(&mut req.spent) {
+                let off = |c: &mut Config| {
+                    c.plugins.silent_message_toggle.active = false;
+                    Ok(())
+                };
+                if let Err(e) = self.update_config(off) {
+                    tracing::warn!("silent_message_toggle stays on: {e:#}");
+                }
+            }
+            if let Some(status) = answer {
                 tracing::debug!(
                     "{}: answered {} {} locally ({status})",
                     p.info().id,

@@ -116,7 +116,7 @@ pub async fn run(paths: Paths) -> Result<()> {
         }
     }
 
-    // The client's code: do the changes for pin_dms fit the version Discord serves now?
+    // The client's code: do the hook for our script fit the version Discord serves now?
     let code = async {
         let page = get(&addr, only_ca.clone(), "/app").await?;
         let bundle = page
@@ -125,12 +125,14 @@ pub async fn run(paths: Paths) -> Result<()> {
             .context("Discord's page has no main bundle")?;
         let js = get(&addr, only_ca.clone(), bundle).await?;
         if !js.contains("window.ashcord") {
-            bail!("Discord changed its code, so pinned DM sections won't show");
+            bail!("Discord changed its code, so Ashcord's buttons and menus won't show");
         }
         anyhow::Ok(())
     };
     match tokio::time::timeout(Duration::from_secs(60), code).await {
-        Ok(Ok(())) => println!("✓ client code: pinned DM sections fit this version of Discord"),
+        Ok(Ok(())) => {
+            println!("✓ client code: Ashcord's buttons and menus fit this version of Discord")
+        }
         Ok(Err(e)) => {
             failed += 1;
             println!("✗ client code: {e:#}")

@@ -1,10 +1,12 @@
 //! Keep deleted messages on screen and show what edited messages used to say (Vencord: MessageLogger).
 //!
 //! Ashcord remembers recent messages. When Discord says one was deleted, the client gets an edit
-//! instead, with a "deleted" line on top; edits get their earlier versions underneath. Like Vencord,
-//! this only lasts until the client reloads the channel. With `write_log` they're also saved to disk.
+//! instead, which our script in it (`src/client/plugins.js`) shows in red; the script also shows what
+//! edited messages said before. Without the script, both are written into the message's text here. Like
+//! Vencord, this only lasts until the client reloads the channel. With `write_log` it's also saved to disk.
 
 use super::{Cx, Dispatch, Info, Plugin, message_route_channel};
+use crate::client;
 use crate::config::Config;
 use crate::val::Val;
 use lru::LruCache;
@@ -30,6 +32,8 @@ impl Default for MessageLogger {
 }
 
 const DELETED: &str = "-# 🗑 deleted";
+/// Message flag that Discord doesn't use: tells our script in the client that a message was deleted.
+const DELETED_FLAG: i64 = 1 << 30;
 const MAX_HISTORY: usize = 5;
 
 fn one_line(s: &str, max: usize) -> String {
@@ -123,6 +127,11 @@ impl MessageLogger {
         }
         self.log(cx, "deleted", &msg, None);
         let mut shown = msg.clone();
+        if client::draws(cx.cfg) {
+            let flags = msg.get("flags").and_then(Val::as_i64).unwrap_or(0);
+            shown.set("flags", Val::Int(flags | DELETED_FLAG));
+            return Some(shown);
+        }
         let text = msg.str_at(&["content"]).unwrap_or("");
         let body = if text.is_empty() {
             DELETED.to_string()
@@ -201,6 +210,7 @@ impl Plugin for MessageLogger {
                 let Some((old, history)) = edit else { return };
                 self.log(cx, "edited", &m, Some(&old));
                 if o.show_edits
+                    && !client::draws(cx.cfg)
                     && let Some(data) = d.data()
                 {
                     let shown = annotate(&new, &history);
@@ -266,8 +276,10 @@ mod tests {
     use super::*;
     use crate::plugins::testing::World;
 
+    /// Without the script in the client.
     fn world() -> World {
         let mut w = World::new();
+        w.cfg.ui = false;
         w.cfg.plugins.message_logger.enabled = true;
         w.cfg.plugins.message_logger.write_log = false;
         w.account.user_id = Some(1);
@@ -294,6 +306,25 @@ mod tests {
             & 0o777;
         std::fs::remove_dir_all(&w.paths.data).ok();
         assert_eq!(mode, 0o600, "messages.jsonl is readable by other users");
+    }
+
+    #[test]
+    fn marks_deleted_messages_for_the_script() {
+        let mut w = world();
+        w.cfg.ui = true;
+        let p = MessageLogger::default();
+        w.dispatch(
+            &p,
+            r#"{"op":0,"t":"MESSAGE_CREATE","d":{"id":"5","channel_id":"9","content":"hi","flags":4,"author":{"id":"2","username":"bo"}}}"#,
+        );
+        let mut d = w.dispatch(
+            &p,
+            r#"{"op":0,"t":"MESSAGE_DELETE","d":{"id":"5","channel_id":"9"}}"#,
+        );
+        assert_eq!(d.event(), Some("MESSAGE_UPDATE"));
+        let m = d.data().unwrap();
+        assert_eq!(m.str_at(&["content"]), Some("hi"));
+        assert_eq!(m.get("flags"), Some(&Val::Int(DELETED_FLAG | 4)));
     }
 
     #[test]

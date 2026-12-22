@@ -32,16 +32,6 @@ impl Outbox {
 /// How many recent messages are kept for the plugins that look one up later.
 const SEEN: std::num::NonZeroUsize = std::num::NonZeroUsize::new(3000).unwrap();
 
-#[derive(Default)]
-pub struct GuildInfo {
-    pub owner: Option<u64>,
-    pub members: Option<i64>,
-    pub online: Option<i64>,
-    pub boosts: Option<i64>,
-    /// Image hashes: icon, banner, splash.
-    pub images: [Option<String>; 3],
-}
-
 pub struct Sticker {
     pub guild: u64,
     pub name: String,
@@ -58,13 +48,8 @@ pub struct Account {
     pub channel_guild: HashMap<u64, u64>,
     pub guild_names: HashMap<u64, String>,
     pub group_names: HashMap<u64, String>,
-    /// Group DM → the other people in it.
-    pub group_members: HashMap<u64, HashSet<u64>>,
     pub user_names: HashMap<u64, String>,
-    /// User → username (`user_names` has the display name).
-    pub handles: HashMap<u64, String>,
     pub channel_names: HashMap<u64, String>,
-    pub guild_info: HashMap<u64, GuildInfo>,
     pub stickers: HashMap<u64, Sticker>,
     pub session_id: Option<String>,
     /// User → the voice channel they're in.
@@ -72,10 +57,6 @@ pub struct Account {
     /// While a VOICE_STATE_UPDATE is handled: the channel that user was in before it.
     pub voice_before: Option<u64>,
     pub outbox: Arc<Outbox>,
-    /// User → avatar hash.
-    pub avatars: HashMap<u64, String>,
-    /// Age-restricted channels, and the threads in them.
-    pub nsfw: HashSet<u64>,
     /// The activity for the song you're listening to (music_rich_presence).
     pub playing: Option<Val>,
     /// A READY has been seen, so partial server data can be merged into what's known.
@@ -107,12 +88,6 @@ impl Account {
     fn user(&mut self, u: &Val) {
         if let (Some(id), Some(name)) = (u.id_at(&["id"]), display_name(u)) {
             self.user_names.insert(id, name);
-            if let Some(h) = u.str_at(&["username"]) {
-                self.handles.insert(id, h.to_string());
-            }
-            if let Some(a) = u.str_at(&["avatar"]) {
-                self.avatars.insert(id, a.to_string());
-            }
         }
     }
 
@@ -164,24 +139,6 @@ impl Account {
         for v in list(&["voice_states"]) {
             self.voice_state(v);
         }
-        let info = self.guild_info.entry(id).or_default();
-        let num = |key: &str| {
-            g.get(key)
-                .or_else(|| g.at(&["properties", key]))
-                .and_then(Val::as_i64)
-        };
-        info.members = num("member_count").or(info.members);
-        info.boosts = num("premium_subscription_count").or(info.boosts);
-        for (slot, key) in info.images.iter_mut().zip(["icon", "banner", "splash"]) {
-            let v = g.get(key).or_else(|| g.at(&["properties", key]));
-            if let Some(v) = v {
-                *slot = v.as_str().map(str::to_string);
-            }
-        }
-        info.owner = g
-            .id_at(&["owner_id"])
-            .or_else(|| g.id_at(&["properties", "owner_id"]))
-            .or(info.owner);
     }
 
     fn sticker(&mut self, guild: u64, s: &Val) {
@@ -200,14 +157,6 @@ impl Account {
     }
 
     fn channel(&mut self, id: u64, c: &Val) {
-        let parent = c.id_at(&["parent_id"]);
-        if c.get("nsfw").and_then(Val::as_bool) == Some(true)
-            || parent.is_some_and(|p| self.nsfw.contains(&p))
-        {
-            self.nsfw.insert(id);
-        } else {
-            self.nsfw.remove(&id);
-        }
         if let Some(n) = c.str_at(&["name"]) {
             self.channel_names.insert(id, n.to_string());
         }
@@ -294,7 +243,6 @@ impl Account {
                 }
             });
         self.group_names.insert(id, name);
-        self.group_members.insert(id, members);
     }
 
     /// Update from a gateway dispatch, before plugins see it.
@@ -351,14 +299,6 @@ impl Account {
                     }
                 }
             }
-            "GUILD_MEMBER_LIST_UPDATE" => {
-                if let Some(g) = d.id_at(&["guild_id"]) {
-                    let info = self.guild_info.entry(g).or_default();
-                    let num = |k: &str| d.get(k).and_then(Val::as_i64);
-                    info.members = num("member_count").or(info.members);
-                    info.online = num("online_count").or(info.online);
-                }
-            }
             "GUILD_EMOJIS_UPDATE" => {
                 if let Some(g) = d.id_at(&["guild_id"]) {
                     let ids = d.get("emojis").map(Val::as_list).unwrap_or_default();
@@ -398,22 +338,12 @@ impl Account {
                 }
             }
             "CHANNEL_RECIPIENT_ADD" | "CHANNEL_RECIPIENT_REMOVE" => {
-                if let (Some(c), Some(u)) = (d.id_at(&["channel_id"]), d.get("user")) {
+                if let Some(u) = d.get("user") {
                     self.user(u);
-                    if let (Some(set), Some(uid)) =
-                        (self.group_members.get_mut(&c), u.id_at(&["id"]))
-                    {
-                        if t == "CHANNEL_RECIPIENT_ADD" {
-                            set.insert(uid);
-                        } else {
-                            set.remove(&uid);
-                        }
-                    }
                 }
             }
             "CHANNEL_DELETE" if d.id_at(&["guild_id"]).is_none() => {
                 if let Some(c) = d.id_at(&["id"]) {
-                    self.group_members.remove(&c);
                     self.group_names.remove(&c);
                 }
             }
@@ -486,7 +416,6 @@ mod tests {
         assert!(a.guild_emojis[&10].contains(&100));
         assert_eq!(a.guild_names[&10], "Ember");
         assert_eq!(a.group_names[&20], "bo");
-        assert!(a.group_members[&20].contains(&2));
         a.track(
             "CHANNEL_CREATE",
             &j(r#"{"id":"21","type":3,"recipient_ids":["3"]}"#),
@@ -496,9 +425,9 @@ mod tests {
             "CHANNEL_RECIPIENT_ADD",
             &j(r#"{"channel_id":"21","user":{"id":"4","username":"q"}}"#),
         );
-        assert_eq!(a.group_members[&21].len(), 2);
         a.track("CHANNEL_DELETE", &j(r#"{"id":"21","type":3}"#));
-        assert!(!a.group_members.contains_key(&21));
+        assert!(!a.group_names.contains_key(&21));
+        assert_eq!(a.name_of(4), "q");
         assert_eq!(a.name_of(3), "Ex");
     }
 

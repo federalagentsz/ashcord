@@ -15,13 +15,17 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
 - `ashcord theme-code <primary> <accent>` prints the invisible About Me code that
   `fake_profile_themes` (and Vencord's FakeProfileThemes) read as a profile theme.
 - `pin_dms`: right-click a DM to pin it in a named, coloured, collapsible section, like Vencord's PinDMs.
-  The first plugin that changes the client's own code. `ashcord import-vencord` brings over your
+  `ashcord import-vencord` brings over your
   Vencord sections, and `ashcord selftest` checks that the changes fit the current Discord.
 - And more: `summaries`, `platform_indicators`, `user_voice_show`,
-  `show_timeout_duration`, `show_me_your_name`, `edit_users`, `message_link_embeds`, `view_raw` (`/raw`),
-  `preview_message` (`/preview`), `server_info` (`/serverinfo`) and `vc_narrator`.
-- More commands: `media_links` (`/links`), `view_icons` (`/icon`), `permissions_viewer` (`/permissions`),
-  `call_timer` (`/calltime`), `jump_to_top` (`/top`), `review_db` (`/reviews`).
+  `show_timeout_duration`, `show_me_your_name`, `edit_users`, `message_link_embeds`, `view_raw`,
+  `preview_message`, `server_info`, `vc_narrator`, `media_links`, `view_icons`, `permissions_viewer`,
+  `call_timer`, `jump_to_top` and `review_db`.
+- Plugins look and work like Vencord's in today's desktop client: buttons by the chat box, on messages and
+  in the toolbar, menu items, icons next to names, dialogs, profile sections, and a settings page under
+  **Discord's settings → Ashcord → Plugins**. `ui = false` turns all of it off.
+- `silent_message_toggle` now starts as a button that's off; before, switching the plugin on made
+  messages silent.
 - `dearrow`, `music_rich_presence`, `blur_nsfw`, `reveal_all_spoilers`, `image_link`, `message_latency`.
 - `review_db`, `dearrow` and `music_rich_presence` ask other services for data. They never
   use a token or API key, are off by default, and `docs/PLUGINS.md` says what each one sends.

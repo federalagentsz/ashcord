@@ -2,7 +2,8 @@
 //!
 //! `` `17:30` ``, `` `5:30pm` `` or `` `12:00 AM` `` in a message you send becomes `<t:…:t>`, which every
 //! reader sees in their own time zone. The time is read in your computer's time zone; a time that has
-//! already passed today means tomorrow. Vencord's date picker button is UI and isn't part of this.
+//! already passed today means tomorrow. The date picker
+//! is in `src/client/plugins.js`.
 
 use super::{Cx, Info, Plugin, Request, message_route_channel, outgoing_text};
 use crate::config::Config;
@@ -71,7 +72,7 @@ impl Plugin for SendTimestamps {
         Info {
             id: "send_timestamps",
             vencord: "SendTimestamps",
-            about: "`17:30` in backticks becomes a timestamp in everyone's own time zone",
+            about: "A button inserts a time that everyone sees in their own time zone; `17:30` in backticks works too",
         }
     }
     fn enabled(&self, cfg: &Config) -> bool {
@@ -80,9 +81,9 @@ impl Plugin for SendTimestamps {
     fn wants_request(&self, method: &str, route: &str) -> bool {
         matches!(method, "POST" | "PATCH") && message_route_channel(route).is_some()
     }
-    fn on_request(&self, _cx: &mut Cx, req: &mut Request) -> Option<u16> {
+    fn on_request(&self, cx: &mut Cx, req: &mut Request) -> Option<u16> {
         let (body, text) = outgoing_text(req)?;
-        if !text.contains('`') {
+        if !cx.cfg.plugins.send_timestamps.replace_times || !text.contains('`') {
             return None;
         }
         let fixed = replace_times(&text, &Local::now());

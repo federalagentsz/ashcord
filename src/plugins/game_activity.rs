@@ -1,5 +1,5 @@
 //! Hide the game you're playing from your status (Vencord: GameActivityToggle).
-//! `ashcord toggle game_activity_toggle` flips it live; Ashcord re-sends your status right away.
+//! The button is in `src/client/plugins.js`; when it's pressed Ashcord re-sends your status right away.
 
 use super::{Cx, Info, Plugin};
 use crate::config::Config;
@@ -29,7 +29,7 @@ impl Plugin for GameActivityToggle {
         Info {
             id: "game_activity_toggle",
             vencord: "GameActivityToggle",
-            about: "While on, your status doesn't show the game you're playing",
+            about: "A button next to your name hides the game you're playing",
         }
     }
     fn enabled(&self, cfg: &Config) -> bool {
@@ -38,8 +38,8 @@ impl Plugin for GameActivityToggle {
     fn uses_gateway(&self) -> bool {
         true
     }
-    fn on_send(&self, _cx: &mut Cx, payload: &mut Val) -> bool {
-        strip_games(payload)
+    fn on_send(&self, cx: &mut Cx, payload: &mut Val) -> bool {
+        cx.cfg.plugins.game_activity_toggle.active && strip_games(payload)
     }
 }
 

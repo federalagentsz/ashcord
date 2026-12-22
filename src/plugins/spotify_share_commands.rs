@@ -1,9 +1,8 @@
 //! Share what you're playing on Spotify (Vencord: SpotifyShareCommands).
 //!
-//! Send `/track`, `/album` or `/artist` (optionally followed by a message) and it goes out as a link
-//! to the song, album or artist you're listening to, with your text in front. Vencord registers these
-//! as built-in commands; here they're read from the message as it leaves, so your client has to send
-//! them as plain text: pick "send as message" if a bot in that server has a command of the same name.
+//! `/track`, `/album` and `/artist` (optionally with a message) are in Discord's command list (see
+//! `src/client/plugins.js`). They leave the client as that text, which becomes a link to the song, album
+//! or artist you're listening to here, with your message in front.
 //!
 //! What you're playing comes from your own Spotify status (the one Discord shows on your profile), from
 //! any device connected to your account. If nothing is playing, or the song is a local file Spotify has

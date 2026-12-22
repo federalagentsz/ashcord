@@ -13,6 +13,8 @@ pub struct Config {
     /// Hosts whose HTTPS traffic Ashcord opens up (`*.` and `-*` wildcards allowed). Everything else is
     /// tunnelled through untouched, e.g. the CDN, media and voice.
     pub intercept: Vec<String>,
+    /// Add Ashcord's buttons, menus and settings page to the desktop client.
+    pub ui: bool,
     pub plugins: Plugins,
 }
 
@@ -28,6 +30,7 @@ impl Default for Config {
                 "gateway.discord.gg".into(),
                 "gateway-*.discord.gg".into(),
             ],
+            ui: true,
             plugins: Plugins::default(),
         }
     }
@@ -37,14 +40,14 @@ impl Default for Config {
 #[serde(default)]
 pub struct Plugins {
     pub no_track: NoTrack,
-    pub silent_typing: Toggle,
+    pub silent_typing: SilentTyping,
     pub message_logger: MessageLogger,
     pub fake_nitro: FakeNitro,
     pub relationship_notifier: RelationshipNotifier,
-    pub game_activity_toggle: Toggle,
+    pub game_activity_toggle: GameActivityToggle,
     pub unindent: Toggle,
     pub clear_urls: ClearUrls,
-    pub send_timestamps: Toggle,
+    pub send_timestamps: SendTimestamps,
     pub silent_message_toggle: SilentMessageToggle,
     pub ignore_activities: IgnoreActivities,
     pub experiments: Toggle,
@@ -254,7 +257,7 @@ pub struct ReplaceRule {
 #[serde(default)]
 pub struct CustomCommands {
     pub enabled: bool,
-    /// `/name` → text. Sending exactly `/name` sends the text instead.
+    /// Command name → the text it sends.
     pub tags: BTreeMap<String, String>,
 }
 
@@ -318,6 +321,8 @@ impl Default for ClearUrls {
 #[serde(default)]
 pub struct SilentMessageToggle {
     pub enabled: bool,
+    /// The state of the button next to the chat box.
+    pub active: bool,
     /// Turn the switch off again after one silent message.
     pub auto_disable: bool,
 }
@@ -326,6 +331,7 @@ impl Default for SilentMessageToggle {
     fn default() -> Self {
         SilentMessageToggle {
             enabled: false,
+            active: false,
             auto_disable: true,
         }
     }
@@ -346,6 +352,57 @@ pub struct IgnoreActivities {
     pub hide: Vec<String>,
     /// Activities to keep even when their kind is hidden: application IDs or names.
     pub always_show: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SilentTyping {
+    pub enabled: bool,
+    /// The state of the button next to the chat box.
+    pub active: bool,
+}
+
+impl Default for SilentTyping {
+    fn default() -> Self {
+        SilentTyping {
+            enabled: false,
+            active: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GameActivityToggle {
+    pub enabled: bool,
+    /// The state of the button next to your name: on = your game is hidden.
+    pub active: bool,
+}
+
+impl Default for GameActivityToggle {
+    fn default() -> Self {
+        GameActivityToggle {
+            enabled: false,
+            active: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SendTimestamps {
+    pub enabled: bool,
+    /// Also turn times like `12:30` (in backticks) into timestamps as you send them.
+    pub replace_times: bool,
+}
+
+impl Default for SendTimestamps {
+    fn default() -> Self {
+        SendTimestamps {
+            enabled: false,
+            replace_times: true,
+        }
+    }
 }
 
 /// A plugin with no options, off by default.
@@ -382,7 +439,9 @@ pub struct MessageLogger {
     /// Keep your own deleted and edited messages as they are.
     pub ignore_self: bool,
     pub ignore_bots: bool,
-    /// Show earlier versions under edited messages.
+    /// How deleted messages look: "text" (red text) or "overlay" (red background).
+    pub delete_style: String,
+    /// Show earlier versions with edited messages.
     pub show_edits: bool,
     /// How many recent messages to remember (needed to show a message after it's deleted).
     pub cache_size: usize,
@@ -396,6 +455,7 @@ impl Default for MessageLogger {
             enabled: false,
             ignore_self: true,
             ignore_bots: false,
+            delete_style: "text".into(),
             show_edits: true,
             cache_size: 5000,
             write_log: true,
@@ -537,14 +597,27 @@ impl Config {
         v.get(name)?.get("enabled")?.as_bool()
     }
 
-    pub fn set_plugin(&mut self, name: &str, on: bool) -> Result<()> {
+    /// Change some of a plugin's settings.
+    pub fn set_plugin(
+        &mut self,
+        name: &str,
+        set: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<()> {
         let mut v = serde_json::to_value(&self.plugins)?;
         let p = v
             .get_mut(name)
+            .and_then(serde_json::Value::as_object_mut)
             .with_context(|| format!("no plugin named {name} (see `ashcord plugins`)"))?;
-        p["enabled"] = serde_json::Value::Bool(on);
+        p.extend(set.clone());
         self.plugins = serde_json::from_value(v)?;
         Ok(())
+    }
+
+    pub fn switch_plugin(&mut self, name: &str, on: bool) -> Result<()> {
+        self.set_plugin(
+            name,
+            &[("enabled".to_string(), on.into())].into_iter().collect(),
+        )
     }
 
     pub fn intercepts(&self, host: &str) -> bool {
@@ -615,9 +688,9 @@ mod tests {
         let mut c = Config::default();
         assert_eq!(c.plugin_enabled("no_track"), Some(true));
         assert_eq!(c.plugin_enabled("message_logger"), Some(false));
-        c.set_plugin("message_logger", true).unwrap();
-        assert!(c.plugins.message_logger.enabled);
-        assert!(c.set_plugin("nope", true).is_err());
+        c.switch_plugin("message_logger", true).unwrap();
+        assert!(c.plugins.message_logger.enabled && c.plugins.message_logger.show_edits);
+        assert!(c.switch_plugin("nope", true).is_err());
         let text = toml::to_string_pretty(&c).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert!(back.plugins.message_logger.enabled);

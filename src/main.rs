@@ -417,7 +417,7 @@ fn switch(paths: &Paths, name: &str, to: Option<bool>) -> Result<()> {
         .plugin_enabled(name)
         .with_context(|| format!("no plugin named {name} (see `ashcord plugins`)"))?;
     let on = to.unwrap_or(!now);
-    cfg.set_plugin(name, on)?;
+    cfg.switch_plugin(name, on)?;
     cfg.save(&paths.config)?;
     println!("{name}: {}", if on { "on" } else { "off" });
     let gateway = plugins::all()

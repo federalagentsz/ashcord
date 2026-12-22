@@ -146,14 +146,14 @@ async fn forward(
 
     let ours = client::active(&app.cfg());
     if ours && let Some(what) = parts.uri.path().strip_prefix("/ashcord/") {
-        // Browsers put this on every request; no other site may read or change your pins.
+        // Browsers put this on every request; no other site may read or change your settings.
         let own = parts
             .headers
             .get("sec-fetch-site")
             .is_some_and(|v| v == "same-origin");
         return match (parts.method.as_str(), what) {
             ("GET", "client.js") if own => {
-                let mut r = Response::new(full(client::script(&app.cfg())?));
+                let mut r = Response::new(full(client::script(&app)?));
                 r.headers_mut().insert(
                     header::CONTENT_TYPE,
                     HeaderValue::from_static("text/javascript; charset=utf-8"),
@@ -162,9 +162,13 @@ async fn forward(
                     .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
                 Ok(r)
             }
-            ("PUT", "pin-dms") if own => {
+            ("GET", "settings") if own => Ok(Response::new(full(client::settings(&app)?))),
+            ("GET", _) if own && what.starts_with("reviews/") => Ok(Response::new(full(
+                client::reviews(&what["reviews/".len()..]).await?,
+            ))),
+            ("PUT", "plugin") if own => {
                 let status = match Limited::new(body, 1 << 20).collect().await {
-                    Ok(b) => client::save_pins(&app, &b.to_bytes()),
+                    Ok(b) => client::save(&app, &b.to_bytes()),
                     Err(_) => StatusCode::BAD_REQUEST,
                 };
                 let mut r = Response::new(empty());
@@ -209,13 +213,7 @@ async fn forward(
         ..Default::default()
     };
     if let Some(status) = app.on_request(&mut preq) {
-        if let (Some(later), Some(r)) = (preq.later.take(), &mut preq.reply) {
-            r.set("content", Val::Str(later.await));
-        }
-        let mut r = Response::new(match preq.reply {
-            Some(v) => full(serde_json::to_vec(&v.to_json())?),
-            None => empty(),
-        });
+        let mut r = Response::new(empty());
         r.headers_mut().insert(
             header::CONTENT_TYPE,
             HeaderValue::from_static("application/json"),
