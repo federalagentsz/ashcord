@@ -129,7 +129,7 @@ pub trait Plugin: Send + Sync {
 
 /// Plugins that only change what Discord's window shows or does: all of the work is in `src/client/`.
 /// ID, Vencord name and description.
-const IN_CLIENT: [(&str, &str, &str); 22] = [
+const IN_CLIENT: [(&str, &str, &str); 70] = [
     (
         "pin_dms",
         "PinDMs",
@@ -239,6 +239,242 @@ const IN_CLIENT: [(&str, &str, &str); 22] = [
         "voice_messages",
         "VoiceMessages",
         "Turns on Discord's own voice message recorder (in the + menu, or Alt+R)",
+    ),
+    (
+        "typing_indicator",
+        "TypingIndicator",
+        "Channels in the list show who is typing in them",
+    ),
+    (
+        "typing_tweaks",
+        "TypingTweaks",
+        "Avatars and role colours in the line that says who is typing",
+    ),
+    (
+        "no_typing_animation",
+        "NoTypingAnimation",
+        "Discord's typing dots stand still, which saves some processor time",
+    ),
+    (
+        "character_counter",
+        "CharacterCounter",
+        "Counts the characters in the chat box",
+    ),
+    (
+        "ctrl_enter_send",
+        "CtrlEnterSend",
+        "Ctrl+Enter sends your message; Enter alone starts a new line",
+    ),
+    (
+        "gif_paste",
+        "GifPaste",
+        "A GIF you pick goes into the chat box as a link instead of being sent at once",
+    ),
+    (
+        "no_masked_url_paste",
+        "NoMaskedUrlPaste",
+        "Pasting a link over selected text replaces the text instead of linking it",
+    ),
+    (
+        "better_upload_button",
+        "BetterUploadButton",
+        "The + button uploads a file at once; right-click it for its menu",
+    ),
+    (
+        "quick_reply",
+        "QuickReply",
+        "Ctrl+Up/Down picks a message to reply to, with Shift one of yours to edit",
+    ),
+    (
+        "message_click_actions",
+        "MessageClickActions",
+        "Double-click a message to reply to it, or to edit your own",
+    ),
+    (
+        "quick_mention",
+        "QuickMention",
+        "A button on messages mentions their author",
+    ),
+    (
+        "hide_media",
+        "HideMedia",
+        "A button on messages hides their pictures, videos and embeds",
+    ),
+    (
+        "role_color_everywhere",
+        "RoleColorEverywhere",
+        "Role colours in mentions, voice channels and the member list's headings",
+    ),
+    (
+        "irc_colors",
+        "IrcColors",
+        "Everyone gets a name colour of their own",
+    ),
+    (
+        "mention_avatars",
+        "MentionAvatars",
+        "Mentions show the person's avatar",
+    ),
+    (
+        "force_owner_crown",
+        "ForceOwnerCrown",
+        "The server owner always has a crown, also if there are admin roles",
+    ),
+    (
+        "reply_timestamp",
+        "ReplyTimestamp",
+        "Replies show when the message they answer was sent",
+    ),
+    (
+        "image_zoom",
+        "ImageZoom",
+        "Hold the mouse on an opened picture to magnify it; scroll to zoom",
+    ),
+    (
+        "picture_in_picture",
+        "PictureInPicture",
+        "A button on videos plays them in a small window of their own",
+    ),
+    (
+        "unlocked_avatar_zoom",
+        "UnlockedAvatarZoom",
+        "Zoom in much further when you crop a new avatar",
+    ),
+    (
+        "always_animate",
+        "AlwaysAnimate",
+        "Animated avatars, banners and status emoji move all the time",
+    ),
+    (
+        "bigger_stream_preview",
+        "BiggerStreamPreview",
+        "Right-click someone who streams to see the preview in full size",
+    ),
+    (
+        "no_mosaic",
+        "NoMosaic",
+        "Pictures in a message are shown one by one instead of in a grid",
+    ),
+    (
+        "copy_file_contents",
+        "CopyFileContents",
+        "A button on text files copies what's in them",
+    ),
+    (
+        "better_folders",
+        "BetterFolders",
+        "Servers of open folders get a column of their own",
+    ),
+    (
+        "plain_folder_icon",
+        "PlainFolderIcon",
+        "Folders show a folder icon instead of small server icons",
+    ),
+    (
+        "server_list_indicators",
+        "ServerListIndicators",
+        "Shows how many friends are online (and your number of servers) in the server list",
+    ),
+    (
+        "muted_servers_activity_badge",
+        "MutedServersActivityBadge",
+        "Muted servers show the icon for voice chats and activities too",
+    ),
+    (
+        "no_pending_count",
+        "NoPendingCount",
+        "Hides the numbers for friend requests, message requests and Nitro offers",
+    ),
+    (
+        "no_system_badge",
+        "NoSystemBadge",
+        "No unread number on Discord's taskbar and tray icon",
+    ),
+    (
+        "favorite_emoji_first",
+        "FavoriteEmojiFirst",
+        "Your favourite emoji come first when you type `:`",
+    ),
+    (
+        "no_server_emojis",
+        "NoServerEmojis",
+        "Leaves server emoji out of the list you get when you type `:`",
+    ),
+    (
+        "more_quick_reactions",
+        "MoreQuickReactions",
+        "More quick reactions on messages",
+    ),
+    (
+        "super_reaction_tweaks",
+        "SuperReactionTweaks",
+        "Choose how many super reactions play at once",
+    ),
+    (
+        "show_all_message_buttons",
+        "ShowAllMessageButtons",
+        "Messages show all their buttons without holding Shift",
+    ),
+    (
+        "always_expand_roles",
+        "AlwaysExpandRoles",
+        "Profiles show all roles at once",
+    ),
+    (
+        "always_trust",
+        "AlwaysTrust",
+        "No more warnings about links and downloads",
+    ),
+    (
+        "no_unblock_to_jump",
+        "NoUnblockToJump",
+        "Jump to messages of people you blocked without unblocking them",
+    ),
+    (
+        "no_onboarding_delay",
+        "NoOnboardingDelay",
+        "Skips the wait when you join a server with a welcome screen",
+    ),
+    ("no_f1", "NoF1", "F1 no longer opens Discord's help page"),
+    (
+        "keep_current_channel",
+        "KeepCurrentChannel",
+        "Opens the channel you were in after a restart or a change of account",
+    ),
+    (
+        "voice_chat_double_click",
+        "VoiceChatDoubleClick",
+        "Join voice channels with a double click",
+    ),
+    (
+        "volume_booster",
+        "VolumeBooster",
+        "Turn people and streams up beyond 200%",
+    ),
+    (
+        "notification_volume",
+        "NotificationVolume",
+        "A volume for Discord's own sounds, apart from voice",
+    ),
+    (
+        "secret_ring_tone_enabler",
+        "SecretRingToneEnabler",
+        "Always plays the rare version of the ringtone",
+    ),
+    (
+        "dont_round_my_timestamps",
+        "DontRoundMyTimestamps",
+        "\"7 days ago\" is never rounded up to \"a week ago\" too soon",
+    ),
+    (
+        "streamer_mode_on_stream",
+        "StreamerModeOnStream",
+        "Streamer mode goes on while you stream",
+    ),
+    (
+        "color_sighted",
+        "ColorSighted",
+        "Status dots are all round, as they were before the shapes",
     ),
 ];
 

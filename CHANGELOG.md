@@ -26,6 +26,17 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
   **Discord's settings → Ashcord → Plugins**. `ui = false` turns all of it off.
 - `silent_message_toggle` now starts as a button that's off; before, switching the plugin on made
   messages silent.
+- 48 plugins that change Discord's own parts, like Vencord's: `typing_indicator`, `typing_tweaks`,
+  `no_typing_animation`, `character_counter`, `ctrl_enter_send`, `gif_paste`, `no_masked_url_paste`,
+  `better_upload_button`, `quick_reply`, `message_click_actions`, `quick_mention`, `hide_media`,
+  `role_color_everywhere`, `irc_colors`, `mention_avatars`, `force_owner_crown`, `reply_timestamp`,
+  `image_zoom`, `picture_in_picture`, `unlocked_avatar_zoom`, `always_animate`, `bigger_stream_preview`,
+  `no_mosaic`, `copy_file_contents`, `better_folders`, `plain_folder_icon`, `server_list_indicators`,
+  `muted_servers_activity_badge`, `no_pending_count`, `no_system_badge`, `favorite_emoji_first`,
+  `no_server_emojis`, `more_quick_reactions`, `super_reaction_tweaks`, `show_all_message_buttons`,
+  `always_expand_roles`, `always_trust`, `no_unblock_to_jump`, `no_onboarding_delay`, `no_f1`,
+  `keep_current_channel`, `voice_chat_double_click`, `volume_booster`, `notification_volume`,
+  `secret_ring_tone_enabler`, `dont_round_my_timestamps`, `streamer_mode_on_stream`, `color_sighted`.
 - `dearrow`, `music_rich_presence`, `blur_nsfw`, `reveal_all_spoilers`, `image_link`, `message_latency`.
 - `review_db`, `dearrow` and `music_rich_presence` ask other services for data. They never
   use a token or API key, are off by default, and `docs/PLUGINS.md` says what each one sends.

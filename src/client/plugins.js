@@ -10,6 +10,8 @@ const date = t => new Date(t).toLocaleDateString(undefined, { dateStyle: "long" 
 const dateTime = t => new Date(t).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
 const picture = (path, id, hash, size = 4096) =>
   `https://cdn.discordapp.com/${path}/${id}/${hash}.${hash.startsWith("a_") ? "gif" : "png"}?size=${size}`;
+const avatarOf = (user, size) => user.avatar ? picture("avatars", user.id, user.avatar, size)
+  : `https://cdn.discordapp.com/embed/avatars/${user.discriminator > 0 ? user.discriminator % 5 : Number((BigInt(user.id) >> 22n) % 6n)}.png`;
 const facts = rows => el("dl", {}, rows.filter(r => r && r[1] != null && r[1] !== "").flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, String(v))]));
 
 function length(seconds) {
@@ -40,6 +42,10 @@ const ICONS = {
   mobile: "M8 1h8a2 2 0 0 1 2 2v18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V3c0-1.100.900-2 2-2Zm0 4v13h8V5H8Zm4 14.500a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z",
   web: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 2.300v3.200H8.300C8.900 5.900 9.900 4.700 11 4.300Zm2 0c1.100.400 2.100 1.600 2.700 3.200H13V4.300ZM4.500 9.500h2.900a17 17 0 0 0 0 5H4.500a8 8 0 0 1 0-5Zm5 0H11v5H9.500a15 15 0 0 1 0-5Zm3.500 0h1.500a15 15 0 0 1 0 5H13v-5Zm3.600 0h2.900a8 8 0 0 1 0 5h-2.900a17 17 0 0 0 0-5ZM8.300 16.500H11v3.200c-1.100-.400-2.100-1.600-2.700-3.200Zm4.700 0h2.700c-.600 1.600-1.600 2.800-2.700 3.200v-3.200Z",
   console: "M3 6h18v12H3V6Zm4 3v2H5v2h2v2h2v-2h2v-2H9V9H7Zm9 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm2.500 2.500a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z",
+  at: "M12 2a10 10 0 1 0 5.500 18.350l-1.100-1.700A8 8 0 1 1 20 12v1.200a1.500 1.500 0 0 1-3 0V7.500h-2v.700a5 5 0 1 0 .600 7A3.500 3.500 0 0 0 22 13.200V12A10 10 0 0 0 12 2Zm0 7a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z",
+  picture: "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6c0-1.100.900-2 2-2Zm4 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4.500 18h15l-5-7-3.500 4.700L8.500 13l-4 5Z",
+  pip: "M3 4h18a1 1 0 0 1 1 1v6h-2V6H4v12h6v2H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm10 9h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z",
+  copy: "M8 2h11a2 2 0 0 1 2 2v12h-2V4H8V2ZM5 6h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8c0-1.100.900-2 2-2Zm0 2v12h9V8H5Z",
   download: "M11 3h2v9l3.500-3.500L18 10l-6 6-6-6 1.500-1.500L11 12V3ZM4 18h16v2.500H4V18Z",
 };
 
@@ -71,8 +77,9 @@ function StateButton({ plugin, label, d }) {
 // On a message, when the mouse is over it.
 patch("view_raw", '"conversation-more-menu"', /(\i)\?\(0,\i\.jsxs\)\(\i\.Fragment,\{children:\[\i&&\i\?\(0,\i\.jsx\)\(\i\.\i,\{label:\i\.intl\.string\(\i\.\i\.zBoHlf\)/,
   "window.ashcord.popover(arguments[0]),$&");
-hook("popover", ({ message, channel }) => on("view_raw")
-  ? button("raw", "View Raw", ICONS.raw, () => viewRaw("Message", message, channel), "ashcord-in-popover") : null);
+const popoverButtons = [({ message, channel }) => on("view_raw")
+  && button("raw", "View Raw", ICONS.raw, () => viewRaw("Message", message, channel), "ashcord-in-popover")];
+hook("popover", props => popoverButtons.map(make => make(props)));
 
 // After a name in the member list, the DM list and profiles.
 patch("platform_indicators", '"QuestMembersListPopout"', /(jsxs\)\(\i\.Fragment,\{children:\[)(\(0,\i\.jsx\)\(\i,\{user:(\i)\}\),\(0,\i\.jsx\)\(\i,\{isOwner:)/, "$1window.ashcord.marks($3?.id),$2");
@@ -215,8 +222,7 @@ menu("view_icons", ["user-context", "user-profile-overflow-menu"], ({ user, guil
   const inGuild = guildId && store("GuildMemberStore").getMember(guildId, user.id);
   const banner = store("UserProfileStore").getUserProfile(user.id)?.banner;
   return [
-    item("avatar", "View Avatar", () => viewPicture(`Avatar of ${nameOf(user)}`, user.avatar ? picture("avatars", user.id, user.avatar)
-      : `https://cdn.discordapp.com/embed/avatars/${user.discriminator > 0 ? user.discriminator % 5 : Number((BigInt(user.id) >> 22n) % 6n)}.png`)),
+    item("avatar", "View Avatar", () => viewPicture(`Avatar of ${nameOf(user)}`, avatarOf(user))),
     inGuild?.avatar && item("server-avatar", "View Server Avatar", () => viewPicture(`Server avatar of ${nameOf(user)}`, picture(`guilds/${guildId}/users/${user.id}/avatars`, "", inGuild.avatar).replace("avatars//", "avatars/"))),
     banner && item("banner", "View Banner", () => viewPicture(`Banner of ${nameOf(user)}`, picture("banners", user.id, banner))),
     item("user-url", "Copy User URL", () => copy(`https://discord.com/users/${user.id}`)),

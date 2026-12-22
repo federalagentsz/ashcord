@@ -93,6 +93,7 @@ pub fn script(app: &App) -> Result<String> {
         concat!(
             include_str!("client/core.js"),
             include_str!("client/plugins.js"),
+            include_str!("client/tweaks.js"),
             include_str!("client/pin_dms.js"),
             include_str!("client/settings.js"),
         )

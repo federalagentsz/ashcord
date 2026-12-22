@@ -77,6 +77,54 @@ If you also run Vencord, turn on each plugin in only one of the two.
 | `reveal_all_spoilers` | RevealAllSpoilers | Ctrl+click a spoiler to open every spoiler in the message; Ctrl+Shift+click opens all of them in the chat. |
 | `image_link` | ImageLink | Messages that are only an image link still show the link (not your own). |
 | `message_latency` | MessageLatency | A clock next to messages that took 2 seconds (`seconds`) or more to send. |
+| `typing_indicator` | TypingIndicator | Animated dots and small avatars next to the channels (and threads) someone is typing in. |
+| `typing_tweaks` | TypingTweaks | Avatars and role colours in the line that says who is typing, also when it's more than three people. |
+| `no_typing_animation` | NoTypingAnimation | Discord's typing dots stand still, which saves some processor time. |
+| `character_counter` | CharacterCounter | Characters used out of 2000 (4000 with Nitro) in the corner of the chat box, yellow and red when it gets full. |
+| `ctrl_enter_send` | CtrlEnterSend | Ctrl+Enter sends your message; Enter alone starts a new line. |
+| `gif_paste` | GifPaste | A GIF you pick goes into the chat box as a link instead of being sent at once. |
+| `no_masked_url_paste` | NoMaskedUrlPaste | Pasting a link over selected text replaces the text instead of linking it. |
+| `better_upload_button` | BetterUploadButton | The + button uploads a file at once; right-click it for its menu. |
+| `quick_reply` | QuickReply | Ctrl+Up/Down moves the reply from message to message, with Shift the message you edit. Going down past the last one stops. |
+| `message_click_actions` | MessageClickActions | Double-click a message to reply to it, or to edit your own. There's no delete click: Discord would have to be asked on your account. |
+| `quick_mention` | QuickMention | A button on messages mentions their author. |
+| `hide_media` | HideMedia | A button on messages hides their pictures, videos and embeds. |
+| `role_color_everywhere` | RoleColorEverywhere | Role colours in mentions, voice channels and the member list's headings, and (`messages`) mixed into the text of messages. Not in reactions and polls, or in the chat box while you type. |
+| `irc_colors` | IrcColors | Everyone gets a name colour of their own in chat and (`member_list`) the member list. `keep_role_colors` leaves people with a role colour alone. |
+| `mention_avatars` | MentionAvatars | Mentions show the person's avatar. |
+| `force_owner_crown` | ForceOwnerCrown | The server owner always has a crown, also if there are admin roles. |
+| `reply_timestamp` | ReplyTimestamp | Replies show when the message they answer was sent. |
+| `image_zoom` | ImageZoom | Hold the mouse on an opened picture for a magnifying glass; scroll to zoom, Shift+scroll to resize it. Both are remembered (`zoom`, `size`). |
+| `picture_in_picture` | PictureInPicture | A button on videos plays them in a small window of their own. |
+| `unlocked_avatar_zoom` | UnlockedAvatarZoom | Zoom in much further when you crop a new avatar. |
+| `always_animate` | AlwaysAnimate | Animated avatars, banners and status emoji move all the time. |
+| `bigger_stream_preview` | BiggerStreamPreview | Right-click someone who streams to see the preview in full size. |
+| `no_mosaic` | NoMosaic | Pictures in a message are shown one by one instead of in a grid. |
+| `copy_file_contents` | CopyFileContents | A button on text files copies what's in them. |
+| `better_folders` | BetterFolders | Servers of open folders get a second column. `close_others` keeps one folder open at a time. Vencord's other looks aren't included. |
+| `plain_folder_icon` | PlainFolderIcon | Folders show a folder icon instead of small server icons. |
+| `server_list_indicators` | ServerListIndicators | Shows how many friends are online (and your number of servers) in the server list. |
+| `muted_servers_activity_badge` | MutedServersActivityBadge | Muted servers show the icon for voice chats and activities too. |
+| `no_pending_count` | NoPendingCount | Hides the numbers for friend requests, message requests and Nitro offers. |
+| `no_system_badge` | NoSystemBadge | No unread number on Discord's taskbar and tray icon. Applies after Ctrl+R. |
+| `favorite_emoji_first` | FavoriteEmojiFirst | Your favourite emoji come first when you type `:` |
+| `no_server_emojis` | NoServerEmojis | Leaves server emoji out of the list you get when you type `:` |
+| `more_quick_reactions` | MoreQuickReactions | More quick reactions on messages. |
+| `super_reaction_tweaks` | SuperReactionTweaks | Choose how many super reactions play at once. |
+| `show_all_message_buttons` | ShowAllMessageButtons | Messages show all their buttons without holding Shift. |
+| `always_expand_roles` | AlwaysExpandRoles | Profiles show all roles at once. |
+| `always_trust` | AlwaysTrust | No more warnings about unknown links (`links`) and risky downloads (`files`). That means nothing warns you any more. |
+| `no_unblock_to_jump` | NoUnblockToJump | Jump to messages of people you blocked without unblocking them. |
+| `no_onboarding_delay` | NoOnboardingDelay | Skips the wait when you join a server with a welcome screen. |
+| `no_f1` | NoF1 | F1 no longer opens Discord's help page. |
+| `keep_current_channel` | KeepCurrentChannel | Goes back to the channel you were in after a restart or a change of account. |
+| `voice_chat_double_click` | VoiceChatDoubleClick | Join voice channels with a double click. |
+| `volume_booster` | VolumeBooster | Turn people and streams up beyond 200%, up to `multiplier` times. Discord's servers only remember 200%, so the rest is kept on this computer. Desktop client only. |
+| `notification_volume` | NotificationVolume | A volume for Discord's own sounds, apart from voice. |
+| `secret_ring_tone_enabler` | SecretRingToneEnabler | Always plays the rare version of the ringtone. |
+| `dont_round_my_timestamps` | DontRoundMyTimestamps | "7 days ago" is never rounded up to "a week ago" too soon. |
+| `streamer_mode_on_stream` | StreamerModeOnStream | Streamer mode goes on when you start a stream and off when you stop. |
+| `color_sighted` | ColorSighted | Status dots are all round, as they were before the shapes. |
 
 Most plugins switch on and off at once. The settings page offers a reload for the ones that change what
 Discord sends, which apply to what your client loads from then on.
@@ -94,32 +142,24 @@ Translate needs an API key for any translator that allows this use, and Ashcord 
 USRBG and Decor can't work from here: the client loads their pictures itself, from image servers that
 Ashcord's certificate leaves alone on purpose.
 
-**Theme layer (Phoenix):** FixDiscordCss, FixCodeblockGap, ShikiCodeblocks, NoMosaic, ClientTheme,
-ColorSighted, BetterRoleDot, HideMedia, IrcColors, RoleColorEverywhere,
-ServerListIndicators, ThemeAttributes, DontRoundMyTimestamps, NoSystemBadge, NoPendingCount,
-MutedServersActivityBadge, custom themes.
+**Theme layer (Phoenix):** FixDiscordCss, FixCodeblockGap, ShikiCodeblocks, ClientTheme, BetterRoleDot,
+ThemeAttributes, custom themes.
 
-**Hook layer:** possible in today's client, one plugin at a time; not built yet: ImageZoom, UnlockedAvatarZoom,
-PictureInPicture, BiggerStreamPreview, AccountPanelServerProfile, ReplyTimestamp, SortFriendRequests,
-PlainFolderIcon, BetterUploadButton, VolumeBooster, SpotifyControls, BetterSettings,
-MessageClickActions, FavoriteGifSearch, GifPaste, GreetStickerPicker, AlwaysExpandRoles,
-ForceOwnerCrown, FullUserInChatbox, MentionAvatars, TypingIndicator, TypingTweaks, NoTypingAnimation,
-ShowHiddenThings, ImplicitRelationships, OpenInApp, NoF1, BetterGifAltText, PermissionFreeWill,
-AddAttachments, AlwaysAnimate, AlwaysTrust, BetterFolders, BetterGifPicker, BetterNotesBox,
-BetterRoleContext, BetterSearch, CharacterCounter, CopyFileContents, CtrlEnterSend, DirectFileDownload,
-ExpressionManager, FavoriteEmojiFirst, FullSearchContext, KeepCurrentChannel, LoadingQuotes,
-MoreQuickReactions, NoMaskedUrlPaste, NoMiddleClickPaste, NoOnboardingDelay, NoServerEmojis,
-NotificationVolume, NoUnblockToJump, oneko, QuickMention, QuickReply, ReadAllNotificationsButton,
-ReplaceGoogleSearch, SecretRingToneEnabler, ShowAllMessageButtons, ShowConnections, StickerPaste,
-StreamerModeOnStream, SuperReactionTweaks, UnsuppressEmbeds, UserMessagesPronouns, VoiceChatDoubleClick,
-WhoReacted, XSOverlay; and the UI halves of the plugins above (the DM-call idle kick and the
-BetterSessions Devices page).
+**Hook layer:** possible in today's client, not built yet: AccountPanelServerProfile, SpotifyControls,
+BetterSettings, FavoriteGifSearch, FullUserInChatbox, ShowHiddenThings, ImplicitRelationships, OpenInApp,
+BetterGifAltText, PermissionFreeWill, AddAttachments, BetterGifPicker, BetterNotesBox, BetterRoleContext,
+BetterSearch, DirectFileDownload, ExpressionManager, FullSearchContext, LoadingQuotes, NoMiddleClickPaste,
+oneko, ReplaceGoogleSearch, ShowConnections, StickerPaste, XSOverlay; and the UI halves of the plugins
+above (the DM-call idle kick and the BetterSessions Devices page). SortFriendRequests isn't needed:
+Discord sorts them newest first by itself.
+
+These need Discord to be asked for something with your account, or told to do something, without you
+clicking Discord's own button for it. Ashcord doesn't do that: ReadAllNotificationsButton, WhoReacted,
+UserMessagesPronouns, UnsuppressEmbeds, GreetStickerPicker.
 
 These were looked at for a network-level version and don't have a sound one. ShowHiddenThings and
 PermissionFreeWill would need fake permissions, which make the client attempt actions Discord then
-refuses. ForceOwnerCrown would need the admin roles changed that make the client hide the crown, which
-changes permissions too. NoServerEmojis and FavoriteEmojiFirst would mean editing the emoji lists, which
-also breaks emoji in messages and reactions. ShowConnections is already on screen. GifProviderSwitcher
+refuses. ShowConnections is already on screen. GifProviderSwitcher
 has nothing left to switch: the client no longer picks the provider.
 
 **Not needed / out of scope:** the Vencord `*API` plugins (BadgeAPI, ChatInputButtonAPI, CommandsAPI,
@@ -140,4 +180,4 @@ isn't in the Vencord build this port worked from.
 A plugin is a Rust type implementing `plugins::Plugin` (see `src/plugins/mod.rs`): it can answer or
 change API requests and API answers, change, add or drop gateway events, and change what the client
 sends. Gateway payloads arrive as one `Val` type whether the client uses JSON or ETF, so a plugin is
-written once. One that only draws in the client goes in `src/client/plugins.js`, with a line in `IN_CLIENT`. Each plugin gets a section in `config.toml` and tests next to its code.
+written once. One that only draws in the client goes in `src/client/plugins.js`, or `tweaks.js` if it changes a part of Discord's own, with a line in `IN_CLIENT`. Each plugin gets a section in `config.toml` and tests next to its code.

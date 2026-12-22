@@ -26,16 +26,10 @@ all checks passed
 
 ## Features
 
-- **Plugins:** NoTrack, SilentTyping, MessageLogger, FakeNitro (emoji and stickers),
-  RelationshipNotifier, GameActivityToggle, Unindent, ClearURLs, SendTimestamps, SilentMessageToggle,
-  IgnoreActivities, Experiments, SpotifyShareCommands, FriendsSince, MutualGroupDMs, VoiceMessages,
-  DisableCallIdle, BetterSessions, AnonymiseFileNames, AutoDNDWhilePlaying, CustomIdle, CustomRPC,
-  FakeProfileThemes, NoProfileThemes, iLoveSpam, NoBlockedMessages, NoReplyMention, OnePingPerDM,
-  TextReplace, CustomCommands, OverrideForumDefaults, PinDMs, Summaries, PlatformIndicators,
-  UserVoiceShow, ShowTimeoutDuration, ShowMeYourName, EditUsers (names), MessageLinkEmbeds, ViewRaw,
-  PreviewMessage, ServerInfo, VcNarrator, PermissionsViewer, ViewIcons, CallTimer, JumpToTop, ReviewDB, Dearrow, MusicRichPresence, BlurNSFW, RevealAllSpoilers, ImageLink, MessageLatency and more,
-  the same ideas as their Vencord namesakes. Full list, what each one can and can't do, and the roadmap in
-  [docs/PLUGINS.md](docs/PLUGINS.md).
+- **Over 100 plugins,** the same ideas as their Vencord namesakes: MessageLogger, NoTrack, FakeNitro,
+  PinDMs, BetterFolders, ImageZoom, QuickReply, TypingIndicator, RoleColorEverywhere, SilentTyping,
+  ViewRaw, PermissionsViewer, CallTimer, CustomRPC, ClearURLs, VolumeBooster and many more. Full list, what
+  each one can and can't do, and the roadmap in [docs/PLUGINS.md](docs/PLUGINS.md).
 - **Buttons and menus in Discord:** in today's desktop client the plugins add buttons, icons, menu items
   and dialogs like Vencord's, and a settings page: **Discord's settings → Ashcord → Plugins**.
 - **Client-agnostic:** handles both gateway encodings (JSON and Erlang ETF) and every compression mode

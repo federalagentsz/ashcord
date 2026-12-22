@@ -28,6 +28,8 @@ const CHOICES = {
   "override_forum_defaults.layout": { list: "List", gallery: "Gallery" },
   "override_forum_defaults.sort_order": { activity: "Latest activity", created: "Creation date" },
   "message_logger.delete_style": { text: "Red text", overlay: "Red background" },
+  "server_list_indicators.mode": { friends: "Online friends", servers: "Number of servers", both: "Both" },
+  "no_server_emojis.mode": { unicode: "Only standard emoji", current: "Standard emoji and those of the server you're in" },
   "custom_rpc.kind": ["Playing", "Streaming", "Listening to", "Watching", "Competing in"],
 };
 const ROWS = { "text_replace.rules": { find: "", replace: "", regex: false }, "custom_rpc.buttons": { label: "", url: "" } };
@@ -36,6 +38,9 @@ const LABELS = {
   always_show: "Never hide (names or application IDs, one per line)", names: "User ID and the name you want to see", tags: "Command name (without /) and its text",
   "music_rich_presence.username": "Your ListenBrainz user name", cache_size: "Messages to remember", write_log: "Also keep a log file (ashcord log shows it)",
   seconds: "Mark messages that took at least this many seconds", kind: "Kind", emoji_size: "Emoji size (pixels)",
+  current_channel: "Also for the channel you have open", muted_channels: "Also for muted channels", messages: "Tint the text of messages too",
+  member_list: "Also in the member list", keep_role_colors: "Only people without a role colour", zoom: "How many times bigger", close_others: "Opening a folder closes the others",
+  count: "How many", limit: "How many play at once", multiplier: "Loudest volume (2 = 400%)", "image_zoom.size": "Size of the magnifying glass (pixels)", volume: "Volume (0 to 100)",
   replace_times: "Turn times you type, like `12:30`, into timestamps",
 };
 const label = (id, key) => LABELS[`${id}.${key}`] ?? LABELS[key] ?? key[0].toUpperCase() + key.slice(1).replaceAll("_", " ");

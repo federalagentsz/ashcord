@@ -94,6 +94,131 @@ pub struct Plugins {
     pub review_db: Toggle,
     pub dearrow: Toggle,
     pub music_rich_presence: Music,
+    pub typing_indicator: TypingIndicator,
+    pub typing_tweaks: Toggle,
+    pub no_typing_animation: Toggle,
+    pub character_counter: Toggle,
+    pub ctrl_enter_send: Toggle,
+    pub gif_paste: Toggle,
+    pub no_masked_url_paste: Toggle,
+    pub better_upload_button: Toggle,
+    pub quick_reply: Toggle,
+    pub message_click_actions: Toggle,
+    pub quick_mention: Toggle,
+    pub hide_media: Toggle,
+    pub role_color_everywhere: RoleColorEverywhere,
+    pub irc_colors: IrcColors,
+    pub mention_avatars: Toggle,
+    pub force_owner_crown: Toggle,
+    pub reply_timestamp: Toggle,
+    pub image_zoom: ImageZoom,
+    pub picture_in_picture: Toggle,
+    pub unlocked_avatar_zoom: Toggle,
+    pub always_animate: Toggle,
+    pub bigger_stream_preview: Toggle,
+    pub no_mosaic: Toggle,
+    pub copy_file_contents: Toggle,
+    pub better_folders: BetterFolders,
+    pub plain_folder_icon: Toggle,
+    pub server_list_indicators: ServerListIndicators,
+    pub muted_servers_activity_badge: Toggle,
+    pub no_pending_count: NoPendingCount,
+    pub no_system_badge: Toggle,
+    pub favorite_emoji_first: Toggle,
+    pub no_server_emojis: NoServerEmojis,
+    pub more_quick_reactions: MoreQuickReactions,
+    pub super_reaction_tweaks: SuperReactionTweaks,
+    pub show_all_message_buttons: Toggle,
+    pub always_expand_roles: Toggle,
+    pub always_trust: AlwaysTrust,
+    pub no_unblock_to_jump: Toggle,
+    pub no_onboarding_delay: Toggle,
+    pub no_f1: Toggle,
+    pub keep_current_channel: Toggle,
+    pub voice_chat_double_click: Toggle,
+    pub volume_booster: VolumeBooster,
+    pub notification_volume: NotificationVolume,
+    pub secret_ring_tone_enabler: Toggle,
+    pub dont_round_my_timestamps: Toggle,
+    pub streamer_mode_on_stream: Toggle,
+    pub color_sighted: Toggle,
+}
+
+/// Plugins that start switched off and have a few options: `name: type = default`.
+macro_rules! with_options {
+    ($($plugin:ident { $($(#[$about:meta])* $option:ident: $type:ty = $default:expr,)* })*) => {$(
+        #[derive(Clone, Debug, Serialize, Deserialize)]
+        #[serde(default)]
+        pub struct $plugin {
+            pub enabled: bool,
+            $($(#[$about])* pub $option: $type,)*
+        }
+
+        impl Default for $plugin {
+            fn default() -> Self {
+                $plugin { enabled: false, $($option: $default,)* }
+            }
+        }
+    )*};
+}
+
+with_options! {
+    TypingIndicator {
+        avatars: bool = true,
+        /// Also for the channel you have open.
+        current_channel: bool = true,
+        muted_channels: bool = false,
+    }
+    RoleColorEverywhere {
+        /// Tint the text of messages too.
+        messages: bool = false,
+    }
+    IrcColors {
+        member_list: bool = true,
+        /// Only colour people without a role colour.
+        keep_role_colors: bool = false,
+    }
+    ImageZoom {
+        /// How many times bigger.
+        zoom: f64 = 2.0,
+        /// Of the magnifying glass, in pixels.
+        size: u32 = 250,
+    }
+    BetterFolders {
+        /// Opening a folder closes the others.
+        close_others: bool = false,
+    }
+    ServerListIndicators {
+        /// `friends`, `servers` or `both`.
+        mode: String = "friends".into(),
+    }
+    NoPendingCount {
+        friend_requests: bool = true,
+        message_requests: bool = true,
+        nitro_offers: bool = true,
+    }
+    NoServerEmojis {
+        /// `unicode` (none from servers) or `current` (only the server you're in).
+        mode: String = "unicode".into(),
+    }
+    MoreQuickReactions {
+        count: u32 = 5,
+    }
+    SuperReactionTweaks {
+        limit: u32 = 20,
+    }
+    AlwaysTrust {
+        links: bool = true,
+        files: bool = true,
+    }
+    VolumeBooster {
+        /// 2 = up to 400%.
+        multiplier: u32 = 2,
+    }
+    NotificationVolume {
+        /// 0 to 100.
+        volume: u32 = 100,
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

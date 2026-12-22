@@ -150,6 +150,173 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
             }
         }
     }
+    for (slot, name) in [
+        (&mut p.typing_indicator.enabled, "TypingIndicator"),
+        (&mut p.typing_tweaks.enabled, "TypingTweaks"),
+        (&mut p.no_typing_animation.enabled, "NoTypingAnimation"),
+        (&mut p.character_counter.enabled, "CharacterCounter"),
+        (&mut p.ctrl_enter_send.enabled, "CtrlEnterSend"),
+        (&mut p.gif_paste.enabled, "GifPaste"),
+        (&mut p.no_masked_url_paste.enabled, "NoMaskedUrlPaste"),
+        (&mut p.better_upload_button.enabled, "BetterUploadButton"),
+        (&mut p.quick_reply.enabled, "QuickReply"),
+        (&mut p.message_click_actions.enabled, "MessageClickActions"),
+        (&mut p.quick_mention.enabled, "QuickMention"),
+        (&mut p.hide_media.enabled, "HideMedia"),
+        (&mut p.role_color_everywhere.enabled, "RoleColorEverywhere"),
+        (&mut p.irc_colors.enabled, "IrcColors"),
+        (&mut p.mention_avatars.enabled, "MentionAvatars"),
+        (&mut p.force_owner_crown.enabled, "ForceOwnerCrown"),
+        (&mut p.reply_timestamp.enabled, "ReplyTimestamp"),
+        (&mut p.image_zoom.enabled, "ImageZoom"),
+        (&mut p.picture_in_picture.enabled, "PictureInPicture"),
+        (&mut p.unlocked_avatar_zoom.enabled, "UnlockedAvatarZoom"),
+        (&mut p.always_animate.enabled, "AlwaysAnimate"),
+        (&mut p.bigger_stream_preview.enabled, "BiggerStreamPreview"),
+        (&mut p.no_mosaic.enabled, "NoMosaic"),
+        (&mut p.copy_file_contents.enabled, "CopyFileContents"),
+        (&mut p.better_folders.enabled, "BetterFolders"),
+        (&mut p.plain_folder_icon.enabled, "PlainFolderIcon"),
+        (
+            &mut p.server_list_indicators.enabled,
+            "ServerListIndicators",
+        ),
+        (
+            &mut p.muted_servers_activity_badge.enabled,
+            "MutedServersActivityBadge",
+        ),
+        (&mut p.no_pending_count.enabled, "NoPendingCount"),
+        (&mut p.no_system_badge.enabled, "NoSystemBadge"),
+        (&mut p.favorite_emoji_first.enabled, "FavoriteEmojiFirst"),
+        (&mut p.no_server_emojis.enabled, "NoServerEmojis"),
+        (&mut p.more_quick_reactions.enabled, "MoreQuickReactions"),
+        (&mut p.super_reaction_tweaks.enabled, "SuperReactionTweaks"),
+        (
+            &mut p.show_all_message_buttons.enabled,
+            "ShowAllMessageButtons",
+        ),
+        (&mut p.always_expand_roles.enabled, "AlwaysExpandRoles"),
+        (&mut p.always_trust.enabled, "AlwaysTrust"),
+        (&mut p.no_unblock_to_jump.enabled, "NoUnblockToJump"),
+        (&mut p.no_onboarding_delay.enabled, "NoOnboardingDelay"),
+        (&mut p.no_f1.enabled, "NoF1"),
+        (&mut p.keep_current_channel.enabled, "KeepCurrentChannel"),
+        (
+            &mut p.voice_chat_double_click.enabled,
+            "VoiceChatDoubleClick",
+        ),
+        (&mut p.volume_booster.enabled, "VolumeBooster"),
+        (&mut p.notification_volume.enabled, "NotificationVolume"),
+        (
+            &mut p.secret_ring_tone_enabler.enabled,
+            "SecretRingToneEnabler",
+        ),
+        (
+            &mut p.dont_round_my_timestamps.enabled,
+            "DontRoundMyTimestamps",
+        ),
+        (
+            &mut p.streamer_mode_on_stream.enabled,
+            "StreamerModeOnStream",
+        ),
+        (&mut p.color_sighted.enabled, "ColorSighted"),
+    ] {
+        *slot = on(name);
+    }
+    let yes = |name: &str, key: &str| opt(name, key).and_then(|v| v.as_bool());
+    let number = |name: &str, key: &str| opt(name, key).and_then(|v| v.as_f64());
+    for (slot, name, key) in [
+        (
+            &mut p.typing_indicator.current_channel,
+            "TypingIndicator",
+            "includeCurrentChannel",
+        ),
+        (
+            &mut p.typing_indicator.muted_channels,
+            "TypingIndicator",
+            "includeMutedChannels",
+        ),
+        (
+            &mut p.role_color_everywhere.messages,
+            "RoleColorEverywhere",
+            "colorChatMessages",
+        ),
+        (
+            &mut p.irc_colors.member_list,
+            "IrcColors",
+            "memberListColors",
+        ),
+        (
+            &mut p.irc_colors.keep_role_colors,
+            "IrcColors",
+            "applyColorOnlyToUsersWithoutColor",
+        ),
+        (
+            &mut p.better_folders.close_others,
+            "BetterFolders",
+            "closeOthers",
+        ),
+        (
+            &mut p.no_pending_count.friend_requests,
+            "NoPendingCount",
+            "hideFriendRequestsCount",
+        ),
+        (
+            &mut p.no_pending_count.message_requests,
+            "NoPendingCount",
+            "hideMessageRequestsCount",
+        ),
+        (
+            &mut p.no_pending_count.nitro_offers,
+            "NoPendingCount",
+            "hidePremiumOffersCount",
+        ),
+        (&mut p.always_trust.links, "AlwaysTrust", "domain"),
+        (&mut p.always_trust.files, "AlwaysTrust", "file"),
+    ] {
+        if let Some(b) = yes(name, key) {
+            *slot = b;
+        }
+    }
+    for (slot, name, key) in [
+        (&mut p.image_zoom.size, "ImageZoom", "size"),
+        (
+            &mut p.more_quick_reactions.count,
+            "MoreQuickReactions",
+            "reactionCount",
+        ),
+        (
+            &mut p.super_reaction_tweaks.limit,
+            "SuperReactionTweaks",
+            "superReactionPlayingLimit",
+        ),
+        (
+            &mut p.volume_booster.multiplier,
+            "VolumeBooster",
+            "multiplier",
+        ),
+        (
+            &mut p.notification_volume.volume,
+            "NotificationVolume",
+            "notificationVolume",
+        ),
+    ] {
+        if let Some(n) = number(name, key) {
+            *slot = n as u32;
+        }
+    }
+    if let Some(n) = number("ImageZoom", "zoom") {
+        p.image_zoom.zoom = n;
+    }
+    // 1 = servers, 2 = friends, 3 = both.
+    if let Some(n) = number("ServerListIndicators", "mode") {
+        p.server_list_indicators.mode =
+            ["friends", "servers", "friends", "both"][n as usize % 4].into();
+    }
+
+    if text("NoServerEmojis", "shownEmojis").as_deref() == Some("currentServer") {
+        p.no_server_emojis.mode = "current".into();
+    }
     // CustomRPC profiles, TextReplace rules and CustomCommands tags live in Vencord's data store,
     // not settings.json, so set those up in config.toml.
 
@@ -283,6 +450,54 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
         "review_db",
         "dearrow",
         "music_rich_presence",
+        "typing_indicator",
+        "typing_tweaks",
+        "no_typing_animation",
+        "character_counter",
+        "ctrl_enter_send",
+        "gif_paste",
+        "no_masked_url_paste",
+        "better_upload_button",
+        "quick_reply",
+        "message_click_actions",
+        "quick_mention",
+        "hide_media",
+        "role_color_everywhere",
+        "irc_colors",
+        "mention_avatars",
+        "force_owner_crown",
+        "reply_timestamp",
+        "image_zoom",
+        "picture_in_picture",
+        "unlocked_avatar_zoom",
+        "always_animate",
+        "bigger_stream_preview",
+        "no_mosaic",
+        "copy_file_contents",
+        "better_folders",
+        "plain_folder_icon",
+        "server_list_indicators",
+        "muted_servers_activity_badge",
+        "no_pending_count",
+        "no_system_badge",
+        "favorite_emoji_first",
+        "no_server_emojis",
+        "more_quick_reactions",
+        "super_reaction_tweaks",
+        "show_all_message_buttons",
+        "always_expand_roles",
+        "always_trust",
+        "no_unblock_to_jump",
+        "no_onboarding_delay",
+        "no_f1",
+        "keep_current_channel",
+        "voice_chat_double_click",
+        "volume_booster",
+        "notification_volume",
+        "secret_ring_tone_enabler",
+        "dont_round_my_timestamps",
+        "streamer_mode_on_stream",
+        "color_sighted",
     ];
     Ok(ids
         .iter()
@@ -311,7 +526,9 @@ mod tests {
             "EditUsers":{"enabled":true,"users":{"2":{"username":"Dentist"},"3":{"username":""}}},
             "ShowMeYourName":{"enabled":true,"mode":"nick"},
             "VoiceDownload":{"enabled":true},
-            "MusicRichPresence":{"enabled":true,"scrobblerBackend":"listenbrainz","username":"me","apiKey":"secret"},
+            "MusicRichPresence":{"enabled":true,"scrobblerBackend":"listenbrainz","username":"me","apiKey":"k3y-of-mine"},
+            "BetterFolders":{"enabled":true,"closeOthers":true},"ImageZoom":{"enabled":true,"zoom":2.5,"size":300},
+            "ServerListIndicators":{"enabled":true,"mode":3},"NoServerEmojis":{"enabled":true,"shownEmojis":"currentServer"},
             "OverrideForumDefaults":{"enabled":true,"defaultLayout":2}}}"#).unwrap();
         let mut c = Config::default();
         let changes = import(&p, &mut c).unwrap();
@@ -321,6 +538,14 @@ mod tests {
         assert!(changes.contains(&"message_logger: on".to_string()));
         assert!(c.plugins.clear_urls.enabled && c.plugins.send_timestamps.enabled);
         assert!(!c.plugins.send_timestamps.replace_times);
+        assert!(c.plugins.better_folders.enabled && c.plugins.better_folders.close_others);
+        assert_eq!(
+            (c.plugins.image_zoom.zoom, c.plugins.image_zoom.size),
+            (2.5, 300)
+        );
+        assert_eq!(c.plugins.server_list_indicators.mode, "both");
+        assert_eq!(c.plugins.no_server_emojis.mode, "current");
+        assert!(!c.plugins.always_trust.enabled);
         let silent = &c.plugins.silent_message_toggle;
         assert!(
             silent.enabled && !silent.active,
@@ -340,7 +565,10 @@ mod tests {
         assert!(c.plugins.media_links.enabled);
         assert!(c.plugins.music_rich_presence.enabled);
         assert_eq!(c.plugins.music_rich_presence.username, "me");
-        assert!(!format!("{c:?}").contains("secret"), "keys stay in Vencord");
+        assert!(
+            !format!("{c:?}").contains("k3y-of-mine"),
+            "keys stay in Vencord"
+        );
         let ia = &c.plugins.ignore_activities;
         assert!(ia.enabled && ia.ignore_listening && !ia.ignore_playing);
         assert_eq!(ia.hide, ["1", "2", "3"]);

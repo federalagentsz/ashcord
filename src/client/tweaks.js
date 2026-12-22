@@ -1,0 +1,471 @@
+// Plugins that change how Discord's own parts look or behave, rather than adding parts of their own.
+// Each patch asks its hook every time, so a plugin switches on and off without a reload.
+
+const memberOf = (guildId, id) => (guildId ? store("GuildMemberStore").getMember(guildId, id) : null);
+const guildOfChannel = id => store("ChannelStore").getChannel(id)?.guild_id;
+const here = () => store("ChannelStore").getChannel(store("SelectedChannelStore").getChannelId());
+const face = (user, size = 16) => h("img", { key: user.id, src: avatarOf(user, size * 2), alt: "", width: size, height: size, className: "ashcord-face" });
+
+document.head.append(el("style", {}, `
+  .ashcord-face { border-radius: 50%; vertical-align: middle; flex: none; }
+  .ashcord-typing { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 4px; flex: none; color: var(--text-muted, #949ba4); }
+  .ashcord-typing i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: ashcord-typing 1.2s infinite; }
+  .ashcord-typing i:nth-of-type(2) { animation-delay: .2s; }
+  .ashcord-typing i:nth-of-type(3) { animation-delay: .4s; }
+  @keyframes ashcord-typing { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .ashcord-typing i { animation: none; } }
+  .ashcord-count { position: absolute; inset-inline-end: 12px; bottom: 2px; font-size: 10px; line-height: 1; font-variant-numeric: tabular-nums; pointer-events: none; }
+  .ashcord-server-count { width: 100%; color: var(--text-muted, #949ba4); font-size: 11px; font-weight: 600; text-align: center; }
+  .ashcord-plain-folder { transform: none !important; }
+  .ashcord-plain-folder > :first-child { display: block !important; }
+  .ashcord-plain-folder > :last-child:not(:first-child) { display: none; }
+  .ashcord-lens { position: fixed; z-index: 10000; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 12px #000a; background-color: #000; background-repeat: no-repeat; pointer-events: none; }`));
+
+// ---- typing_indicator, typing_tweaks ----
+
+const typingIn = channelId => {
+  const relations = store("RelationshipStore"), me = currentUser()?.id;
+  return Object.keys(store("TypingStore").getTypingUsers(channelId)).filter(id => id !== me && !relations.isBlockedOrIgnored(id));
+};
+const nameIn = (guildId, user) => (guildId ? memberOf(guildId, user.id)?.nick : store("RelationshipStore").getNickname(user.id)) || nameOf(user);
+
+patch("typing_indicator", "UNREAD_IMPORTANT:", /(\{textVariant:\i,channel:(\i),name:.{0,60}?\}\)\}\),)(?=\i\.Children\.count\()/, "$1window.ashcord.typing($2),");
+patch("typing_indicator", "M0 15H2c0 1.6569", /(\{thread:(\i),countInVoice:.{0,120}?\}\),)(?=\(0,\i\.jsx\)\(\i,\{thread:\2,tabIndex:)/, "$1window.ashcord.typing($2),");
+hook("typing", channel => channel && safe(TypingHere, { channel }));
+function TypingHere({ channel }) {
+  useSettings();
+  const [ids, muted, current] = useStores(["TypingStore", "SelectedChannelStore", "UserGuildSettingsStore"], () => [
+    typingIn(channel.id), store("UserGuildSettingsStore").isChannelMuted(channel.guild_id, channel.id), store("SelectedChannelStore").getChannelId() === channel.id,
+  ]);
+  const o = options("typing_indicator");
+  if (!o.enabled || !ids.length || (muted && !o.muted_channels) || (current && !o.current_channel)) return null;
+  const users = ids.map(id => store("UserStore").getUser(id)).filter(Boolean);
+  const text = `${users.map(u => nameIn(channel.guild_id, u)).join(", ") || "Someone"} ${users.length > 1 ? "are" : "is"} typing`;
+  return h("span", { className: "ashcord-typing", role: "img", "aria-label": text, title: text }, o.avatars && users.slice(0, 3).map(u => face(u)), h("i"), h("i"), h("i"));
+}
+
+patch("typing_tweaks", ".t.Q8lUnE", /("aria-hidden":!0,children:)(\i)(?=\}\)\]\}\);\i=)/, "$1window.ashcord.typingNames($2,arguments[0].channel)");
+hook("typingNames", (shown, channel) => {
+  if (!on("typing_tweaks") || !channel) return shown;
+  const users = typingIn(channel.id).map(id => store("UserStore").getUser(id)).filter(Boolean);
+  const who = u => h("strong", { key: u.id, style: { color: memberOf(channel.guild_id, u.id)?.colorString } }, face(u), " ", nameIn(channel.guild_id, u));
+  if (users.length > 3) return [who(users[0]), ", ", who(users[1]), `, and ${users.length - 2} others are typing…`];
+  // Discord's own sentence, in your language, with our names in place of the bold ones.
+  if (!Array.isArray(shown) || shown.filter(c => typeof c !== "string").length !== users.length) return shown;
+  let i = 0;
+  return shown.map(c => (typeof c === "string" ? c : who(users[i++])));
+}, shown => shown);
+
+patch("no_typing_animation", "dotCycle:2.8", /(\{focused:\i\}=)(\(0,\i\.\i\)\(\))/g, "$1window.ashcord.dots($2)");
+hook("dots", state => (on("no_typing_animation") ? { ...state, focused: false } : state), state => state);
+
+// ---- character_counter, ctrl_enter_send, gif_paste, no_masked_url_paste, better_upload_button ----
+
+patch("character_counter", ".CREATE_FORUM_POST||", /(\(0,\i\.jsx\)\(\i,\{textValue:(\i),editorHeight:\i,channelId:\i\.id\}\),)/, "$1window.ashcord.characters($2),");
+hook("characters", text => {
+  if (!on("character_counter") || !text) return null;
+  const most = currentUser()?.premiumType === 2 ? 4000 : 2000;
+  const color = text.length > most * .9 ? STATUS.dnd : text.length > most * .75 ? STATUS.idle : "var(--text-muted, #949ba4)";
+  return h("span", { key: "ashcord-count", className: "ashcord-count", style: { color } }, `${text.length}/${most}`);
+});
+patch("ctrl_enter_send", "hideAutocomplete:", /(\}\(\{editor:\i,channel:\i,disableEnterToSubmit:)(\i)/, "$1window.ashcord.enterBreaks($2)");
+hook("enterBreaks", own => own || on("ctrl_enter_send"), own => own);
+patch("gif_paste", ".insertGIF(", /(?<=if\()(?=\i\?\.shiftKey===!0\|\|)/, "window.ashcord.pasteGif()||");
+hook("pasteGif", () => on("gif_paste"), () => false);
+patch("no_masked_url_paste", "setFragmentData:", /if\((?=null!=\i\.selection&&\i\.\i\.isExpanded\(\i\.selection\)\)\{let \i=\i\.\i\.string\()/, "if(!window.ashcord.plainPaste()&&");
+hook("plainPaste", () => on("no_masked_url_paste"), () => false);
+patch("better_upload_button", '"aria-keyshortcuts":P,noHover:M', /onClick:\i\?void 0:\i,onDoubleClick:\i\?void 0:\i/, "$&,...window.ashcord.uploadButton(arguments[0])");
+hook("uploadButton", ({ className, disabled, onClick, onDoubleClick }) =>
+  on("better_upload_button") && !disabled && className?.includes("attachButton") && onDoubleClick ? { onClick: onDoubleClick, onDoubleClick: undefined, onContextMenu: onClick } : {}, () => ({}));
+
+// ---- quick_reply, message_click_actions, quick_mention, hide_media ----
+
+const REPLYABLE = new Set([0, 19, 20, 23]);
+const maySend = channel => !channel.guild_id || store("PermissionStore").can(1n << 11n, channel);
+function replyTo(channel, message) {
+  const mine = message.author.id === currentUser()?.id;
+  flux().dispatch({ type: "CREATE_PENDING_REPLY", channel, message, shouldMention: !mine && !on("no_reply_mention"), showMentionToggle: !!channel.guild_id && !mine });
+  focusChat();
+}
+const startEdit = m => flux().dispatch({ type: "MESSAGE_START_EDIT", channelId: m.channel_id, messageId: m.id, content: m.content });
+const focusChat = () => member(find('"ComponentDispatchUtils"'), v => v.dispatchToLastSubscribed).dispatchToLastSubscribed("TEXTAREA_FOCUS");
+
+/** From the message `at` (or from below the last one) one step up or down in `list`: undefined past the last one, null if there's none further up. */
+function step(list, at, up) {
+  const i = at == null ? list.length : list.findIndex(m => m.id === at);
+  return up ? list[(i < 0 ? list.length : i) - 1] ?? null : i < 0 ? undefined : list[i + 1];
+}
+document.addEventListener("keydown", e => {
+  if (!["ArrowUp", "ArrowDown"].includes(e.key) || !(e.ctrlKey || e.metaKey) || e.altKey || !React || !on("quick_reply")) return;
+  const channel = here();
+  if (!channel || !maySend(channel) || document.querySelector('[aria-modal="true"], dialog[open]')) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const me = currentUser().id, up = e.key === "ArrowUp";
+  const list = store("MessageStore").getMessages(channel.id).toArray()
+    .filter(m => REPLYABLE.has(m.type) && m.state === "SENT" && !(m.flags & (64 | DELETED)) && (e.shiftKey ? m.author.id === me : !store("RelationshipStore").isBlockedOrIgnored(m.author.id)));
+  const at = e.shiftKey ? store("EditMessageStore").getEditingMessageId(channel.id) : store("PendingReplyStore").getPendingReply(channel.id)?.message.id;
+  const next = step(list, at, up);
+  if (next === null || (next === undefined && !at)) return;
+  if (!next) {
+    flux().dispatch({ type: e.shiftKey ? "MESSAGE_END_EDIT" : "DELETE_PENDING_REPLY", channelId: channel.id });
+    return focusChat();
+  }
+  if (e.shiftKey) startEdit(next); else replyTo(channel, next);
+  document.querySelector(rowOf(channel.id, next.id))?.scrollIntoView({ block: "nearest" });
+}, true);
+
+document.addEventListener("dblclick", e => {
+  if (!React || !on("message_click_actions")) return;
+  const row = e.target.closest?.('[id^="chat-messages-"]');
+  if (!row || row.contains(e.target.closest('a, button, input, textarea, video, audio, [role="button"], [role="textbox"], [role="group"]'))) return;
+  const [channelId, id] = row.id.split("-").slice(-2);
+  const channel = store("ChannelStore").getChannel(channelId), message = store("MessageStore").getMessage(channelId, id);
+  if (!channel || !message || message.state !== "SENT" || message.flags & (64 | DELETED) || !REPLYABLE.has(message.type) || !maySend(channel)) return;
+  getSelection()?.removeAllRanges();
+  if (message.author.id === currentUser().id) startEdit(message); else replyTo(channel, message);
+});
+
+popoverButtons.push(({ message, channel }) => on("quick_mention") && message.author.id !== currentUser()?.id && maySend(channel)
+  && button("mention", "Quick Mention", ICONS.at, () => insertText(`<@${message.author.id}> `), "ashcord-in-popover"));
+
+const hiddenMedia = new Set(JSON.parse(storage.getItem("ashcord-hidden-media") ?? "[]")), hideRules = el("style", {});
+document.head.append(hideRules);
+const drawHidden = () => {
+  hideRules.textContent = on("hide_media") ? [...hiddenMedia].map(id => `#message-accessories-${id} > :not([id^="message-reactions-"]) { display: none; }`).join("\n") : "";
+};
+onStart(() => { subscribe(drawHidden); drawHidden(); });
+popoverButtons.push(({ message }) => safe(HideMedia, { m: message }));
+function HideMedia({ m }) {
+  useSettings();
+  if (!on("hide_media") || !(m.attachments?.length || m.embeds?.length || m.stickerItems?.length)) return null;
+  const hidden = hiddenMedia.has(m.id);
+  return button("hide-media", hidden ? "Show Media" : "Hide Media", hidden ? [ICONS.picture, ICONS.slash] : ICONS.picture, () => {
+    if (!hiddenMedia.delete(m.id)) hiddenMedia.add(m.id);
+    // shortcut: the last 500 are kept, raise it if someone hides more
+    storage.setItem("ashcord-hidden-media", JSON.stringify([...hiddenMedia].slice(-500)));
+    changed();
+  }, "ashcord-in-popover");
+}
+
+// ---- Names and colours: role_color_everywhere, irc_colors, mention_avatars, force_owner_crown ----
+
+const roleColor = (guildId, id) => (on("role_color_everywhere") ? memberOf(guildId, id)?.colorString : null) ?? undefined;
+patch("role_color_everywhere", ".USER_MENTION)", /(getNickname\((\i),\i,(\i)\).{0,250}?,\.\.\.\i,)children:(`@\$\{\i\?\?\i\}`)/, "$1...window.ashcord.mention($3,$2),children:window.ashcord.mentionText($4,$3)");
+hook("mention", (user, guildId) => {
+  const color = roleColor(guildId, user.id);
+  return color ? { color: parseInt(color.slice(1), 16) } : {};
+}, () => ({}));
+hook("mentionText", (text, user) => (on("mention_avatars") ? [face(user), ` ${text}`] : text), text => text);
+patch("role_color_everywhere", ".MEMBER_LIST_VIEWED,", /\("(?:span|div)",\{(?="aria-hidden":!0,children:\[\i," \\u2014 ",\i\]\}\))/, "$&style:window.ashcord.roleStyle(arguments[0]),");
+patch("role_color_everywhere", ".t.Uaqbke,{title:A,count:h}", /\("div",\{(?=className:\i\.\i,"aria-hidden":!0,)/, "$&style:window.ashcord.roleStyle(arguments[0]),");
+hook("roleStyle", ({ id, guildId }) => {
+  const color = on("role_color_everywhere") && guildId && store("GuildRoleStore").getRole(guildId, id)?.colorString;
+  return color ? { color } : undefined;
+}, () => undefined);
+patch("role_color_everywhere", "profileViewedAnalytics:", /\("div",\{(?=className:.{0,90}?,children:\[\i\?\?\i\.\i\.getName\((\i)\),)/, "$&style:window.ashcord.voiceName($1,arguments[0]),");
+hook("voiceName", (user, { guildId }) => {
+  const color = roleColor(guildId ?? here()?.guild_id, user.id);
+  return color ? { color } : undefined;
+}, () => undefined);
+patch("role_color_everywhere", ".SEND_FAILED,", /(\]:(\i)\.isUnsupported\}\),)(?=children:)/, "$1style:window.ashcord.messageStyle($2),");
+hook("messageStyle", message => {
+  const color = options("role_color_everywhere").messages && roleColor(guildOfChannel(message.channel_id), message.author.id);
+  // Mixed with the usual colour, so dark roles stay readable.
+  return color ? { color: `color-mix(in srgb, ${color} 40%, var(--text-default, #dfe0e2))` } : undefined;
+}, () => undefined);
+
+/** The same colour for someone everywhere, spread evenly over all of them. */
+const ircColor = id => `hsl(${Number(BigInt.asUintN(32, BigInt(id) * 11400714819323198485n >> 32n)) % 360} 90% 70%)`;
+const irc = (own, id) => (on("irc_colors") && id && !(own && options("irc_colors").keep_role_colors) ? ircColor(id) : own);
+patch("irc_colors", '="SYSTEM_TAG"', /(\{nick:\i,colorString:\i,colorStrings:\i,.{0,60}?\}=)(\i)(?=,)/, "$1window.ashcord.ircAuthor($2,arguments[0])");
+hook("ircAuthor", (author, { message }) => {
+  const colorString = irc(author.colorString, message.author.id);
+  return colorString === author.colorString ? author : { ...author, colorString, colorStrings: null };
+}, author => author);
+patch("irc_colors", '"QuestMembersListPopout"', /(\{roleName:\i,colorString:)(\i)(,colorStrings:)(\i)/, "$1window.ashcord.ircMember($2,arguments[0])$3window.ashcord.ircGradient($4)");
+hook("ircMember", (own, { user, guildId }) => (options("irc_colors").member_list && (guildId || user) ? irc(own, user?.id) : own), own => own);
+hook("ircGradient", own => (on("irc_colors") && options("irc_colors").member_list && !options("irc_colors").keep_role_colors ? null : own), own => own);
+
+patch("force_owner_crown", '"QuestMembersListPopout"', /(let\{user:(\i),isOwner:\i,lostPermissionTooltipText.{0,300}?\(0,\i\.jsx\)\(\i,\{isOwner:)(\i)/, "$1window.ashcord.crown($3,$2)");
+hook("crown", (own, user) => own || (on("force_owner_crown") && !!user && guildOf(store("SelectedGuildStore").getGuildId())?.ownerId === user.id), own => own);
+
+patch("reply_timestamp", ".onClickReply,", /(onMouseLeave:\i\}\),\i,\i,\i)(?=\]\}\))/, "$1,window.ashcord.replyTime(arguments[0].referencedMessage?.message)");
+hook("replyTime", message => {
+  if (!on("reply_timestamp") || !message?.timestamp) return null;
+  const at = new Date(message.timestamp), today = at.toDateString() === new Date().toDateString();
+  return h("time", { key: "ashcord-reply-time", className: "ashcord-muted", style: { marginInlineStart: 6, flex: "none" }, dateTime: at.toISOString(), title: dateTime(at) },
+    at.toLocaleString(undefined, today ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" }));
+});
+
+// ---- Pictures and videos: image_zoom, picture_in_picture, unlocked_avatar_zoom, always_animate, bigger_stream_preview ----
+
+// Hold the mouse on an opened picture for a magnifying glass; scroll to zoom, Shift+scroll for its size.
+let lens, lensTimer, lensUsed = false;
+function moveLens(e) {
+  if (!lens) return;
+  const { img, node } = lens, { zoom, size } = options("image_zoom"), r = img.getBoundingClientRect();
+  Object.assign(node.style, {
+    width: `${size}px`, height: `${size}px`, left: `${e.clientX - size / 2}px`, top: `${e.clientY - size / 2}px`,
+    backgroundSize: `${r.width * zoom}px ${r.height * zoom}px`,
+    backgroundPosition: `${size / 2 - 2 - (e.clientX - r.left) * zoom}px ${size / 2 - 2 - (e.clientY - r.top) * zoom}px`,
+  });
+}
+function dropLens() {
+  clearTimeout(lensTimer);
+  if (!lens) return;
+  lens.node.remove();
+  lens = null;
+  set("image_zoom", { zoom: options("image_zoom").zoom, size: options("image_zoom").size });
+}
+document.addEventListener("pointerdown", e => {
+  lensUsed = false;
+  const img = e.target.closest?.('[aria-modal="true"], [role="dialog"]')?.contains(e.target) && e.button === 0 && React && on("image_zoom")
+    && document.elementsFromPoint(e.clientX, e.clientY).find(n => n.tagName === "IMG" && n.clientWidth > 200);
+  if (!img) return;
+  // A short press stays Discord's own click.
+  lensTimer = setTimeout(() => {
+    lensUsed = true;
+    // The full picture instead of the one scaled to fit.
+    const url = new URL(img.currentSrc || img.src);
+    for (const k of ["width", "height", "format", "quality"]) url.searchParams.delete(k);
+    lens = { img, node: el("div", { className: "ashcord-lens", style: { backgroundImage: `url("${url}"), url("${img.currentSrc || img.src}")` } }) };
+    document.body.append(lens.node);
+    moveLens(e);
+  }, 150);
+}, true);
+document.addEventListener("pointermove", moveLens, true);
+document.addEventListener("pointerup", dropLens, true);
+document.addEventListener("pointercancel", dropLens, true);
+document.addEventListener("dragstart", e => { if (lens) e.preventDefault(); else clearTimeout(lensTimer); }, true);
+document.addEventListener("click", e => {
+  if (!lensUsed) return;
+  lensUsed = false;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+document.addEventListener("wheel", e => {
+  if (!lens) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const o = options("image_zoom"), by = (e.deltaY || e.deltaX) < 0 ? 1 : -1;
+  if (e.shiftKey) o.size = Math.min(1000, Math.max(100, o.size + by * 25));
+  else o.zoom = Math.min(20, Math.max(1, o.zoom + by * .5));
+  moveLens(e);
+}, { capture: true, passive: false });
+
+patch("picture_in_picture", '["VIDEO","CLIP","AUDIO"]', /children:(\i\.slice\(\i\))\}\)/, "children:[window.ashcord.pip(arguments[0]),...$1]})");
+hook("pip", ({ type }) => (on("picture_in_picture") && ["VIDEO", "CLIP"].includes(type) && document.pictureInPictureEnabled
+  ? button("pip", "Picture in Picture", ICONS.pip, e => { e.stopPropagation(); popOut(e.currentTarget); }, "") : null));
+/** A copy of the video plays in the small window, so it goes on when you leave the channel. */
+async function popOut(from) {
+  let around = from;
+  while (around && !around.querySelector("video")) around = around.parentElement;
+  const video = around?.querySelector("video");
+  if (!video) return;
+  const copied = el("video", { src: video.currentSrc || video.src, currentTime: video.currentTime, volume: video.volume, muted: video.muted, style: { display: "none" } });
+  document.body.append(copied);
+  const close = () => {
+    if (video.isConnected) video.currentTime = copied.currentTime;
+    copied.pause();
+    copied.remove();
+  };
+  copied.onleavepictureinpicture = close;
+  try {
+    video.pause();
+    await copied.play();
+    await copied.requestPictureInPicture();
+  } catch (e) {
+    log("picture_in_picture", e);
+    close();
+  }
+}
+
+patch("unlocked_avatar_zoom", "maxValue:2,step:.025", /maxValue:2(?=,step:\.025)/, "maxValue:window.ashcord.avatarZoom()");
+hook("avatarZoom", () => (on("unlocked_avatar_zoom") ? 100 : 2), () => 2);
+
+patch("always_animate", "canAnimate:", /canAnimate:(!1|\i(?:&&\i)*)(?=[,}])(?![^(){}]*\}=)/g, "canAnimate:window.ashcord.animate($1)");
+patch("always_animate", '"QuestMembersListPopout"', /animateEmoji:(\i)(?=,hideEmoji:)/, "animateEmoji:window.ashcord.animate($1)");
+patch("always_animate", ".BADGE_INVERTED_TEXT,", /(guildBanner:\i,animate:)(\i)(?=\}\))/, "$1window.ashcord.animate($2)");
+hook("animate", own => own || on("always_animate"), own => own, true);
+
+menu("bigger_stream_preview", ["user-context", "stream-context"], ({ user, stream: at }) => {
+  const stream = at ?? (user && store("ApplicationStreamingStore").getAnyStreamForUser(user.id));
+  const url = stream && store("ApplicationStreamPreviewStore").getPreviewURL(stream.guildId, stream.channelId, stream.ownerId);
+  return url && item("stream-preview", "View Stream Preview", () => viewPicture("Stream preview", url));
+});
+
+patch("no_mosaic", '"PLAINTEXT_PREVIEW":"OTHER"', /("IMAGE"===(\i)\|\|"VIDEO"===\2\|\|"CLIP"===\2)/, "(!window.ashcord.noMosaic()&&($1))");
+hook("noMosaic", () => on("no_mosaic"), () => false);
+
+patch("copy_file_contents", '"plaintext-preview-overflow-menu"', /(fileContents:(\i),bytesLeft:(\i)\}\):null,)(?=\(0,\i\.jsx\)\(\i,\{wordWrap:)/g, "$1window.ashcord.copyFile($2,$3),");
+// Discord loads only the start of big files, so there's no button for those.
+hook("copyFile", (text, left) => (on("copy_file_contents") && text != null && !left
+  ? button("copy-file", "Copy File Contents", ICONS.copy, () => copy(text), "") : null));
+
+// ---- The server list: better_folders, plain_folder_icon, server_list_indicators, muted_servers_activity_badge ----
+
+// Servers of open folders go into a second column, drawn by Discord's own function for them.
+patch("better_folders", '("guildsnav")', /(className:\i\.\i,barClassName:\i\.\i\}\),)(\(0,\i\.jsxs\)\("div",\{ref:\i,(?:\.\.\.\i,)*role:"tree")(.{0,900}?renderTreeNode:(\i))/, "$1window.ashcord.folders($4),$2$3");
+hook("folders", draw => safe(Folders, { draw }));
+const inColumn = () => on("better_folders");
+patch("better_folders", '("guildsnav")', /(?=\(0,\i\.jsx\)\(\i,\{\}\),\(0,\i\.jsx\)\(\i,\{guildDiscoveryButton:)/, "window.ashcord.serverCount(),");
+patch("better_folders", ".FOLDER_ITEM_ANIMATION_DURATION)", /(\{folderNode:\i,setNodeRef:\i,selected:\i,expanded:(\i),.{0,500}?\}=(\i))(?=,\{id:)/, "$1,ashcordOpen=($2=window.ashcord.folderOpen($2),0)");
+hook("folderOpen", open => open && !inColumn(), open => open);
+function Folders({ draw }) {
+  useSettings();
+  const ref = React.useRef();
+  const open = useStores(["ExpandedGuildFolderStore", "SortedGuildStore"], () => [...store("ExpandedGuildFolderStore").getExpandedFolders()].map(String));
+  const folders = store("SortedGuildStore").getGuildsTree().root.children.filter(n => n.type === "folder" && open.includes(String(n.id)));
+  const shown = on("better_folders") && folders.length > 0;
+  React.useLayoutEffect(() => {
+    const nav = ref.current?.closest("nav");
+    if (!nav) return;
+    const width = nav.offsetWidth;
+    Object.assign(nav.style, { boxSizing: "border-box", width: `${2 * width}px`, paddingInlineEnd: `${width}px` });
+    ref.current.style.width = `${width}px`;
+    return () => Object.assign(nav.style, { boxSizing: "", width: "", paddingInlineEnd: "" });
+  }, [shown]);
+  return shown && h("div", { ref, className: "ashcord-folders", role: "group", "aria-label": "Servers in open folders" }, folders.map(f => h("div", { key: f.id }, f.children.map((n, i) => draw(n, i, f.children.length)))));
+}
+document.head.append(el("style", {}, `
+  .ashcord-folders { position: absolute; inset-block: 0; inset-inline-end: 0; overflow: hidden auto; scrollbar-width: none; z-index: 1; }
+  .ashcord-folders > div { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+  .ashcord-folders > div + div { padding-top: 8px; border-top: 1px solid var(--border-subtle, #8884); }`));
+onStart(() => flux().subscribe("TOGGLE_GUILD_FOLDER_EXPAND", ({ folderId }) => {
+  if (!inColumn() || !options("better_folders").close_others) return;
+  setTimeout(() => {
+    const open = store("ExpandedGuildFolderStore").getExpandedFolders();
+    // Closing one comes back here, with nothing open that isn't being closed already.
+    if (open.has(folderId)) for (const id of [...open]) if (id !== folderId) flux().dispatch({ type: "TOGGLE_GUILD_FOLDER_EXPAND", folderId: id });
+  });
+}));
+
+patch("plain_folder_icon", '"guild-folder-media-badge"', /(\{\[\i\.\i\]:(\i),\[\i\.\i\]:!\2)(?=\}\),children:\[!\2&&)/, '$1,"ashcord-plain-folder":window.ashcord.plainFolder()');
+hook("plainFolder", () => on("plain_folder_icon"), () => false);
+
+hook("serverCount", () => safe(ServerCount, {}));
+function ServerCount() {
+  useSettings();
+  const [friends, servers] = useStores(["PresenceStore", "RelationshipStore", "GuildStore"], () => [
+    store("RelationshipStore").getFriendIDs().filter(id => !["offline", "invisible"].includes(store("PresenceStore").getStatus(id) ?? "offline")).length, store("GuildStore").getGuildCount(),
+  ]);
+  const { enabled, mode } = options("server_list_indicators");
+  return enabled && h("div", { className: "ashcord-server-count" }, mode !== "servers" && h("div", null, `${friends} online`), mode !== "friends" && h("div", null, `${servers} servers`));
+}
+
+patch("muted_servers_activity_badge", ".selectedVoiceGuildId", /if\((!\i&&\i)\)(?=return \i;let \i=\i\.\i\.getEmbeddedActivitiesForGuild\()/, "if($1&&!window.ashcord.mutedActivity())");
+hook("mutedActivity", () => on("muted_servers_activity_badge"), () => false);
+
+// ---- Badges: no_pending_count, no_system_badge ----
+
+const count = (name, plugin) => hook(name, n => (on("no_pending_count") && options("no_pending_count")[plugin] ? 0 : n), n => n, true);
+count("friendRequests", "friend_requests");
+count("messageRequests", "message_requests");
+count("offers", "nitro_offers");
+patch("no_pending_count", "getPendingCount(){return", /getPendingCount\(\)\{return (\i)\}/, "getPendingCount(){return window.ashcord.friendRequests($1)}");
+patch("no_pending_count", "getMessageRequestsCount(){return", /getMessageRequestsCount\(\)\{return (\i\.size)\}/, "getMessageRequestsCount(){return window.ashcord.messageRequests($1)}");
+// This one decides whether there's a Message Requests page at all.
+patch("no_pending_count", ".getSpamChannelsCount();return", /(\i)\.getMessageRequestsCount\(\)>0/, "$1.getMessageRequestChannelIds().size>0");
+patch("no_pending_count", "unviewedDiscountCount:", /(\{unviewedTrialCount:(\i),unviewedDiscountCount:(\i)\}=.{0,250}?\?)(\2\+\3)(?=:0)/, "$1window.ashcord.offers($4)");
+
+patch("no_system_badge", '.requireModule("discord_dispatch")', /(setBadge\((\i)\)\{)(.{0,300}?setSystemTrayIcon\(\i\)\{)/, "$1$2=window.ashcord.badge($2);$3if(window.ashcord.plainTray())return;");
+hook("badge", n => (on("no_system_badge") ? 0 : n), n => n, true);
+hook("plainTray", () => on("no_system_badge"), () => false, true);
+
+// ---- Emoji and reactions ----
+
+patch("favorite_emoji_first", "numEmojiResults:", /(maxCount:)(\i)(\}\);.{0,700}?=)(\i)(?=\.slice\(0,Math\.max\(6,)/s, "$1window.ashcord.emojiMost($2)$3window.ashcord.emojiOrder($4)");
+hook("emojiMost", n => (on("favorite_emoji_first") ? 500 : n), n => n);
+hook("emojiOrder", list => {
+  if (!on("favorite_emoji_first")) return list;
+  const known = store("EmojiStore").getDisambiguatedEmojiContext(here()?.guild_id);
+  const favorite = e => known.isFavoriteEmojiWithoutFetchingLatest(e);
+  return [...list.filter(favorite), ...list.filter(e => !favorite(e))];
+}, list => list);
+patch("no_server_emojis", ".getDisambiguatedEmoji()", /(\.get\((\i)\)\.nameMatchesChain\(\i\))(?=\.reduce\()/, "$1.filter(e=>window.ashcord.emojiShown(e,$2))");
+hook("emojiShown", (emoji, guildId) => !on("no_server_emojis") || emoji.id == null || (options("no_server_emojis").mode === "current" && emoji.guildId === guildId), () => true);
+patch("more_quick_reactions", ".EmojiIntention.REACTION,guildId:", /(\i\.length>=)3(\?.{0,60}?\.slice\(0,)3\)/, "$1window.ashcord.quickReactions()$2window.ashcord.quickReactions())");
+hook("quickReactions", () => (on("more_quick_reactions") ? Math.min(20, options("more_quick_reactions").count) : 3), () => 3);
+patch("super_reaction_tweaks", ",BURST_REACTION_EFFECT_PLAY:", />=5(?=\)return;|&&)/g, ">=window.ashcord.superReactions()");
+hook("superReactions", () => (on("super_reaction_tweaks") ? options("super_reaction_tweaks").limit : 5), () => 5);
+patch("show_all_message_buttons", "canConfigureJoin:", /(hasDeveloperMode:\i,canReact:.{0,120}?isExpanded:)(\i(?:&&!\i)+)(?=,)/, "$1window.ashcord.allButtons($2)");
+hook("allButtons", own => own || on("show_all_message_buttons"), own => own);
+
+// ---- Fewer steps: always_expand_roles, always_trust, no_unblock_to_jump, no_onboarding_delay, no_f1, keep_current_channel ----
+
+patch("always_expand_roles", "hasDeveloperContextMenu:", /(?<=\.useState\()!1(?=\))/, "window.ashcord.expandRoles()");
+patch("always_expand_roles", "hasDeveloperContextMenu:", /(\.useLayoutEffect\(\(\)=>\{if\()(\i)(?=\)return;let \i=\i\(\i\.current\))/, "$1$2&&!window.ashcord.expandRoles()");
+hook("expandRoles", () => on("always_expand_roles"), () => false);
+patch("always_trust", '"MaskedLinkStore"', /isTrustedDomain\((\i)\)\{return /, "$&window.ashcord.trust('links')||");
+patch("always_trust", "archive/refs/", /(\{pathname:\i,hostname:(\i)\}=.{0,60}?if\(null==\2)(?=\))/, "$1||window.ashcord.trust('files')");
+hook("trust", what => on("always_trust") && options("always_trust")[what], () => false);
+patch("no_unblock_to_jump", ".isIgnoredForMessage(e))return", /if\((\i\.\i\.is(?:Blocked|Ignored)ForMessage\(\i\))\)(?=return \i\.\i\.show\()/g, "if(!window.ashcord.jumpAnyway()&&$1)");
+hook("jumpAnyway", () => on("no_unblock_to_jump"), () => false);
+patch("no_onboarding_delay", "step:-1,skipped:!", /\},3e3\)(?=\}\))/, "},window.ashcord.welcomeDelay())");
+hook("welcomeDelay", () => (on("no_onboarding_delay") ? 0 : 3000), () => 3000);
+document.addEventListener("keydown", e => { if (e.key === "F1" && on("no_f1")) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+
+patch("keep_current_channel", '"Switching accounts"', /(\{isSwitchingAccount:!0,goHomeAfterSwitching:)(\i)/, "$1window.ashcord.goHome($2)");
+hook("goHome", own => own && !on("keep_current_channel"), own => own);
+const LAST = "ashcord-last-channel";
+/** Where to go back to: set at the start and by a change of account, not when the connection just drops for a moment. */
+let returnTo = storage.getItem(LAST);
+onStart(() => {
+  const back = () => {
+    const path = returnTo;
+    if (!path || !store("ChannelStore").getChannel(path.split("/").pop())) return;
+    returnTo = null;
+    if (on("keep_current_channel") && !here()) goTo(path);
+  };
+  back();
+  flux().subscribe("CONNECTION_OPEN", () => setTimeout(() => { back(); returnTo = null; }));
+  flux().subscribe("LOGOUT", e => { if (e.isSwitchingAccount) returnTo = storage.getItem(LAST); });
+  flux().subscribe("CHANNEL_SELECT", ({ guildId, channelId }) => {
+    if (channelId) storage.setItem(LAST, `/channels/${guildId ?? "@me"}/${channelId}`);
+    else if (!returnTo) storage.removeItem(LAST);
+  });
+});
+
+// ---- Voice, sounds and time ----
+
+const clicks = {};
+patch("voice_chat_double_click", ".handleClickChat", /onClick:\(\)=>\{this\.handleClick\(\)\}/g, "onClick:()=>{window.ashcord.voiceClick(this.props.channel)&&this.handleClick()}");
+hook("voiceClick", ({ id }) => {
+  if (!on("voice_chat_double_click") || store("SelectedChannelStore").getVoiceChannelId() === id) return true;
+  const second = Date.now() - (clicks[id] ?? 0) < 500;
+  clicks[id] = second ? 0 : Date.now();
+  return second;
+}, () => true);
+
+// Over 200% only on this computer: Discord's servers get 200 at most.
+patch("volume_booster", ".isPlatformEmbedded?200:100,onChange:", /maxValue:(\i\.isPlatformEmbedded\?200:100)/g, "maxValue:window.ashcord.loudest($1)");
+patch("volume_booster", "{currentVolume:", /maxValue:(\i\.isPlatformEmbedded\?200:100)/, "maxValue:window.ashcord.loudest($1)");
+patch("volume_booster", "AudioContextSettingsMigrated:", /\{context:\i,userId:\i,volume:(\i)\}=\i;/, "$&$1=Math.min($1,200);");
+patch("volume_booster", '="MediaEngineStore"', /(localVolumes:(\i)\}=\i\(\i\);for\(let\[\i,\i\]of )(Object\.entries\(\i\))/, "$1window.ashcord.syncedVolumes($3,$2)");
+hook("loudest", most => (on("volume_booster") && most > 100 ? most * Math.min(5, Math.max(1, options("volume_booster").multiplier)) : most), most => most);
+hook("syncedVolumes", (all, mine) => (on("volume_booster") ? all.map(([id, v]) => [id, mine[id] > 200 && v.volume === 200 ? { ...v, volume: mine[id] } : v]) : all), all => all, true);
+
+patch("notification_volume", "ensureAudio(){", /(?=\i\.\i\.getOutputVolume\(\)\/100\*this\._volume)/, "window.ashcord.soundVolume()*");
+hook("soundVolume", () => (on("notification_volume") ? Math.min(100, options("notification_volume").volume) / 100 : 1), () => 1);
+patch("secret_ring_tone_enabler", '"call_ringing_beat"', /(?=500!==\i\(\)\.random\(1,1e3\))/, "!window.ashcord.secretRing()&&");
+hook("secretRing", () => on("secret_ring_tone_enabler"), () => false);
+
+onStart(() => {
+  const moment = member({ m: find("relativeTimeRounding=function"), ...find("relativeTimeRounding=function") }, v => typeof v.relativeTimeRounding === "function");
+  const set = () => moment.relativeTimeRounding(on("dont_round_my_timestamps") ? Math.floor : Math.round);
+  subscribe(set);
+  set();
+});
+onStart(() => {
+  const mine = key => on("streamer_mode_on_stream") && key.endsWith(`:${currentUser()?.id}`);
+  const streamer = value => flux().dispatch({ type: "STREAMER_MODE_UPDATE", key: "enabled", value });
+  // After Discord is done with this event: it doesn't take one inside another.
+  flux().subscribe("STREAM_CREATE", ({ streamKey }) => { if (mine(streamKey)) setTimeout(streamer, 0, true); });
+  flux().subscribe("STREAM_DELETE", ({ streamKey }) => { if (mine(streamKey)) setTimeout(streamer, 0, false); });
+});
+
+// ---- color_sighted ----
+
+patch("color_sighted", "Masks.STATUS_IDLE", /(\i\.\i\.Masks)\.STATUS_(IDLE|DND|STREAMING|OFFLINE)\b/g, '$1[window.ashcord.statusShape("STATUS_$2")]');
+hook("statusShape", own => (on("color_sighted") ? "STATUS_ONLINE" : own), own => own, true);
