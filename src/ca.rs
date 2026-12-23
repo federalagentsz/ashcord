@@ -124,7 +124,8 @@ impl Authority {
         .expect("TLS versions")
         .with_no_client_auth()
         .with_cert_resolver(Arc::new(Resolver(self.clone())));
-        c.alpn_protocols = vec![b"http/1.1".to_vec()];
+        // Over HTTP/1.1 the client would load six things at a time and wait for each.
+        c.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         Arc::new(c)
     }
 }

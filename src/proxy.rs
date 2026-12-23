@@ -4,13 +4,13 @@
 
 use crate::app::App;
 use crate::gateway;
-use crate::rest::{self, Body, Upstream, empty, full};
+use crate::rest::{self, Body, MAX_HEADERS, Upstream, empty, full};
 use anyhow::Result;
 use hyper::body::Incoming;
-use hyper::server::conn::http1;
+use hyper::server::conn::{http1, http2};
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
+use hyper_util::rt::{TokioExecutor, TokioIo};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -91,6 +91,7 @@ async fn mitm(app: Arc<App>, io: TokioIo<hyper::upgrade::Upgraded>, host: String
     let tls = tokio_rustls::TlsAcceptor::from(app.server_tls.clone())
         .accept(io)
         .await?;
+    let h2 = tls.get_ref().1.alpn_protocol() == Some(b"h2");
     let upstream = Arc::new(Upstream::new(host.clone(), app.upstream_tls.clone()));
     let svc = service_fn(move |req: Request<Incoming>| {
         let (app, upstream, host) = (app.clone(), upstream.clone(), host.clone());
@@ -107,6 +108,13 @@ async fn mitm(app: Arc<App>, io: TokioIo<hyper::upgrade::Upgraded>, host: String
             }
         }
     });
+    if h2 {
+        http2::Builder::new(TokioExecutor::new())
+            .max_header_list_size(MAX_HEADERS)
+            .serve_connection(TokioIo::new(tls), svc)
+            .await?;
+        return Ok(());
+    }
     http1::Builder::new()
         .serve_connection(TokioIo::new(tls), svc)
         .with_upgrades()

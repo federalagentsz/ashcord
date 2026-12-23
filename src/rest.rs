@@ -8,15 +8,17 @@ use anyhow::{Context, Result};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty, Full, Limited, combinators::BoxBody};
 use hyper::body::Incoming;
-use hyper::client::conn::http1::SendRequest;
+use hyper::client::conn::{http1, http2};
 use hyper::header::{self, HeaderMap, HeaderValue};
-use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::TokioIo;
+use hyper::{Request, Response, StatusCode, Uri, Version};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use rustls::pki_types::ServerName;
 use std::convert::Infallible;
 use std::io::Read;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::net::TcpStream;
+use tokio::sync::Mutex;
 
 pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 pub type Body = BoxBody<Bytes, BoxError>;
@@ -71,23 +73,36 @@ async fn read_plain(h: &HeaderMap, body: Incoming) -> Result<Bytes> {
     Ok(Bytes::from(out))
 }
 
+/// Discord's cookies and client details don't fit in the 16 KB HTTP/2 allows by default.
+pub const MAX_HEADERS: u32 = 1 << 18;
+
+#[derive(Clone)]
+enum Sender {
+    /// Any number of requests at the same time.
+    H2(http2::SendRequest<Body>),
+    /// One after the other.
+    H1(Arc<Mutex<http1::SendRequest<Body>>>),
+}
+
 /// One kept-alive HTTPS connection to the real host, opened on first use and re-opened when it drops.
 pub struct Upstream {
     host: String,
     tls: Arc<rustls::ClientConfig>,
-    sender: tokio::sync::Mutex<Option<SendRequest<Body>>>,
+    sender: Mutex<Option<Sender>>,
 }
 
 impl Upstream {
     pub fn new(host: String, tls: Arc<rustls::ClientConfig>) -> Upstream {
+        let mut tls = (*tls).clone();
+        tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
         Upstream {
             host,
-            tls,
-            sender: tokio::sync::Mutex::new(None),
+            tls: Arc::new(tls),
+            sender: Mutex::new(None),
         }
     }
 
-    async fn connect(&self) -> Result<SendRequest<Body>> {
+    async fn connect(&self) -> Result<Sender> {
         let tcp = TcpStream::connect((self.host.as_str(), 443))
             .await
             .with_context(|| format!("connecting to {}", self.host))?;
@@ -96,25 +111,101 @@ impl Upstream {
         let tls = tokio_rustls::TlsConnector::from(self.tls.clone())
             .connect(name, tcp)
             .await?;
-        let (sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tls)).await?;
-        tokio::spawn(async move {
-            if let Err(e) = conn.await {
-                tracing::debug!("upstream connection closed: {e}");
-            }
-        });
-        Ok(sender)
+        if tls.get_ref().1.alpn_protocol() == Some(b"h2") {
+            let (sender, conn) = http2::Builder::new(TokioExecutor::new())
+                .timer(TokioTimer::new())
+                .max_header_list_size(MAX_HEADERS)
+                // Notices a dead connection (after sleep, or on another network) before the system does.
+                .keep_alive_interval(Duration::from_secs(10))
+                .keep_alive_timeout(Duration::from_secs(5))
+                .handshake(TokioIo::new(tls))
+                .await?;
+            tokio::spawn(log_end(conn));
+            return Ok(Sender::H2(sender));
+        }
+        let (sender, conn) = http1::handshake(TokioIo::new(tls)).await?;
+        tokio::spawn(log_end(conn));
+        Ok(Sender::H1(Arc::new(Mutex::new(sender))))
     }
 
-    pub async fn send(&self, req: Request<Body>) -> Result<Response<Incoming>> {
+    /// The open connection, or a new one. Requests that come together share it.
+    async fn sender(&self) -> Result<Sender> {
         let mut guard = self.sender.lock().await;
-        if guard.as_ref().is_none_or(|s| s.is_closed()) {
-            *guard = Some(self.connect().await?);
+        let closed = match &*guard {
+            None => true,
+            Some(Sender::H2(s)) => s.is_closed(),
+            Some(Sender::H1(s)) => match s.try_lock() {
+                Ok(s) => s.is_closed(),
+                Err(_) => false,
+            },
+        };
+        if closed {
+            let new = tokio::time::timeout(Duration::from_secs(10), self.connect());
+            *guard = Some(
+                new.await
+                    .with_context(|| format!("{} took too long", self.host))??,
+            );
         }
-        let s = guard.as_mut().unwrap();
-        if s.ready().await.is_err() {
-            *guard = Some(self.connect().await?);
+        Ok(guard.clone().unwrap())
+    }
+
+    pub async fn send(&self, mut req: Request<Body>) -> Result<Response<Incoming>> {
+        let path = req.uri().path_and_query().map_or("/", |p| p.as_str());
+        let full: Uri = format!("https://{}{path}", self.host).parse()?;
+        let path: Uri = path.parse()?;
+        *req.version_mut() = Version::HTTP_11;
+        // The connection can end just before a request goes out. Then it wasn't sent, and goes on a new one.
+        for _ in 0..2 {
+            let failed = match self.sender().await? {
+                Sender::H2(mut s) => {
+                    *req.uri_mut() = full.clone();
+                    req.headers_mut().remove(header::HOST);
+                    if s.ready().await.is_err() {
+                        continue;
+                    }
+                    s.try_send_request(req).await
+                }
+                Sender::H1(s) => {
+                    *req.uri_mut() = path.clone();
+                    let h = req.headers_mut();
+                    h.insert(header::HOST, HeaderValue::from_str(&self.host)?);
+                    join_cookies(h)?;
+                    let mut s = s.lock().await;
+                    if s.ready().await.is_err() {
+                        continue;
+                    }
+                    s.try_send_request(req).await
+                }
+            };
+            match failed {
+                Ok(r) => return Ok(r),
+                Err(mut e) => match e.take_message() {
+                    Some(r) => req = r,
+                    None => return Err(e.into_error().into()),
+                },
+            }
         }
-        Ok(guard.as_mut().unwrap().send_request(req).await?)
+        anyhow::bail!("{} keeps closing the connection", self.host)
+    }
+}
+
+/// HTTP/2 clients may send every cookie as a header of its own; HTTP/1.1 allows only one.
+fn join_cookies(h: &mut HeaderMap) -> Result<()> {
+    let all: Vec<&[u8]> = h
+        .get_all(header::COOKIE)
+        .iter()
+        .map(|c| c.as_bytes())
+        .collect();
+    if all.len() > 1 {
+        let one = HeaderValue::from_bytes(&all.join(&b"; "[..]))?;
+        h.insert(header::COOKIE, one);
+    }
+    Ok(())
+}
+
+async fn log_end(conn: impl Future<Output = hyper::Result<()>>) {
+    if let Err(e) = conn.await {
+        tracing::debug!("upstream connection closed: {e}");
     }
 }
 
@@ -295,6 +386,7 @@ async fn forward(
     let path = parts.uri.path().to_string();
     let resp = up.send(Request::from_parts(parts, out)).await?;
     let (mut rp, rb) = resp.into_parts();
+    rp.version = Version::HTTP_11;
     strip_hop_by_hop(&mut rp.headers);
 
     if (is_code || is_page) && rp.status.is_success() {
@@ -339,4 +431,20 @@ async fn forward(
         return Ok(Response::from_parts(rp, full(plain)));
     }
     Ok(Response::from_parts(rp, incoming(rb)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joins_split_cookies() {
+        let mut h = HeaderMap::new();
+        for c in ["a=1", "b=2"] {
+            h.append(header::COOKIE, HeaderValue::from_static(c));
+        }
+        join_cookies(&mut h).unwrap();
+        let all: Vec<_> = h.get_all(header::COOKIE).iter().collect();
+        assert_eq!(all, ["a=1; b=2"]);
+    }
 }

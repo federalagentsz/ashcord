@@ -4,6 +4,9 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
 
 ## [Unreleased]
 
+- Fixed: Discord was slow through Ashcord on a real internet connection. Ashcord only spoke HTTP/1.1, so
+  the client loaded six things at a time and everything else waited. It now uses HTTP/2 on both sides,
+  as Discord does without Ashcord.
 - 14 more plugins from Vencord: `better_role_dot`, `better_role_context`, `replace_google_search`,
   `fix_codeblock_gap`, `sticker_paste`, `fix_images_quality`, `account_panel_server_profile`,
   `show_hidden_things`, `better_gif_picker`, `open_in_app`, `loading_quotes`, `no_middle_click_paste`,
