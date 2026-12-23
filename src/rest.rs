@@ -7,7 +7,7 @@ use crate::val::Val;
 use anyhow::{Context, Result};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Empty, Full, Limited, combinators::BoxBody};
-use hyper::body::Incoming;
+use hyper::body::{Body as _, Incoming};
 use hyper::client::conn::{http1, http2};
 use hyper::header::{self, HeaderMap, HeaderValue};
 use hyper::{Request, Response, StatusCode, Uri, Version};
@@ -117,6 +117,7 @@ impl Upstream {
                 .max_header_list_size(MAX_HEADERS)
                 // Notices a dead connection (after sleep, or on another network) before the system does.
                 .keep_alive_interval(Duration::from_secs(10))
+                .keep_alive_while_idle(true)
                 .keep_alive_timeout(Duration::from_secs(5))
                 .handshake(TokioIo::new(tls))
                 .await?;
@@ -154,8 +155,11 @@ impl Upstream {
         let full: Uri = format!("https://{}{path}", self.host).parse()?;
         let path: Uri = path.parse()?;
         *req.version_mut() = Version::HTTP_11;
-        // The connection can end just before a request goes out. Then it wasn't sent, and goes on a new one.
-        for _ in 0..2 {
+        // The connection can end at any time. What wasn't sent, or only asks for something, goes again on a
+        // new one, as in a browser: one missing file would leave a part of Discord empty.
+        let copy = repeat(&req);
+        let mut last = None;
+        for _ in 0..3 {
             let failed = match self.sender().await? {
                 Sender::H2(mut s) => {
                     *req.uri_mut() = full.clone();
@@ -181,12 +185,34 @@ impl Upstream {
                 Ok(r) => return Ok(r),
                 Err(mut e) => match e.take_message() {
                     Some(r) => req = r,
-                    None => return Err(e.into_error().into()),
+                    None => {
+                        let e = e.into_error();
+                        let Some(again) = copy.as_ref().and_then(repeat) else {
+                            return Err(e.into());
+                        };
+                        tracing::debug!("asking again: {e}");
+                        (req, last) = (again, Some(e));
+                    }
                 },
             }
         }
-        anyhow::bail!("{} keeps closing the connection", self.host)
+        match last {
+            Some(e) => Err(e.into()),
+            None => anyhow::bail!("{} keeps closing the connection", self.host),
+        }
     }
+}
+
+/// The same request once more, if it has no body and changes nothing.
+fn repeat(req: &Request<Body>) -> Option<Request<Body>> {
+    if !req.method().is_safe() || !req.body().is_end_stream() {
+        return None;
+    }
+    let mut again = Request::new(empty());
+    *again.method_mut() = req.method().clone();
+    *again.uri_mut() = req.uri().clone();
+    *again.headers_mut() = req.headers().clone();
+    Some(again)
 }
 
 /// HTTP/2 clients may send every cookie as a header of its own; HTTP/1.1 allows only one.
@@ -384,13 +410,22 @@ async fn forward(
     }
 
     let path = parts.uri.path().to_string();
-    let resp = up.send(Request::from_parts(parts, out)).await?;
+    let req = Request::from_parts(parts, out);
+    let again = repeat(&req).filter(|_| is_code || is_page);
+    let resp = up.send(req).await?;
     let (mut rp, rb) = resp.into_parts();
     rp.version = Version::HTTP_11;
     strip_hop_by_hop(&mut rp.headers);
 
     if (is_code || is_page) && rp.status.is_success() {
-        let plain = read_plain(&rp.headers, rb).await?;
+        let plain = match (read_plain(&rp.headers, rb).await, again) {
+            (Err(_), Some(again)) => {
+                let (head, body) = up.send(again).await?.into_parts();
+                anyhow::ensure!(head.status.is_success(), "Discord answered {}", head.status);
+                read_plain(&head.headers, body).await?
+            }
+            (plain, _) => plain?,
+        };
         // The patterns are searched in up to 13 MB of code, so not on a thread that serves other requests.
         let (plain, changed) = tokio::task::spawn_blocking(move || {
             let text = std::str::from_utf8(&plain).ok();
@@ -436,6 +471,14 @@ async fn forward(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeats_only_what_is_safe() {
+        let get = Request::get("/x").header("a", "b").body(empty()).unwrap();
+        assert_eq!(repeat(&get).unwrap().headers()["a"], "b");
+        assert!(repeat(&Request::post("/x").body(empty()).unwrap()).is_none());
+        assert!(repeat(&Request::get("/x").body(full("y")).unwrap()).is_none());
+    }
 
     #[test]
     fn joins_split_cookies() {
