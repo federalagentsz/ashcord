@@ -218,6 +218,23 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
             "StreamerModeOnStream",
         ),
         (&mut p.color_sighted.enabled, "ColorSighted"),
+        (&mut p.better_role_dot.enabled, "BetterRoleDot"),
+        (&mut p.better_role_context.enabled, "BetterRoleContext"),
+        (&mut p.replace_google_search.enabled, "ReplaceGoogleSearch"),
+        (&mut p.fix_codeblock_gap.enabled, "FixCodeblockGap"),
+        (&mut p.sticker_paste.enabled, "StickerPaste"),
+        (&mut p.fix_images_quality.enabled, "FixImagesQuality"),
+        (
+            &mut p.account_panel_server_profile.enabled,
+            "AccountPanelServerProfile",
+        ),
+        (&mut p.show_hidden_things.enabled, "ShowHiddenThings"),
+        (&mut p.better_gif_picker.enabled, "BetterGifPicker"),
+        (&mut p.open_in_app.enabled, "OpenInApp"),
+        (&mut p.loading_quotes.enabled, "LoadingQuotes"),
+        (&mut p.no_middle_click_paste.enabled, "NoMiddleClickPaste"),
+        (&mut p.client_theme.enabled, "ClientTheme"),
+        (&mut p.oneko.enabled, "oneko"),
     ] {
         *slot = on(name);
     }
@@ -515,6 +532,62 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
 
 /// Options that mean the same in both: our `plugin.option`, Vencord's plugin and its option.
 const OPTIONS: &[(&str, &str, &str)] = &[
+    (
+        "account_panel_server_profile.server_first",
+        "AccountPanelServerProfile",
+        "prioritizeServerProfile",
+    ),
+    (
+        "better_role_context.format",
+        "BetterRoleContext",
+        "roleIconFileFormat",
+    ),
+    ("better_role_dot.both_styles", "BetterRoleDot", "bothStyles"),
+    (
+        "better_role_dot.profile",
+        "BetterRoleDot",
+        "copyRoleColorInProfilePopout",
+    ),
+    (
+        "fix_images_quality.original_in_chat",
+        "FixImagesQuality",
+        "originalImagesInChat",
+    ),
+    (
+        "loading_quotes.replace_events",
+        "LoadingQuotes",
+        "replaceEvents",
+    ),
+    ("open_in_app.spotify", "OpenInApp", "spotify"),
+    ("open_in_app.steam", "OpenInApp", "steam"),
+    ("open_in_app.epic", "OpenInApp", "epic"),
+    ("open_in_app.tidal", "OpenInApp", "tidal"),
+    ("open_in_app.apple_music", "OpenInApp", "itunes"),
+    (
+        "replace_google_search.engine",
+        "ReplaceGoogleSearch",
+        "replacementEngine",
+    ),
+    (
+        "replace_google_search.custom_name",
+        "ReplaceGoogleSearch",
+        "customEngineName",
+    ),
+    (
+        "replace_google_search.custom_url",
+        "ReplaceGoogleSearch",
+        "customEngineURL",
+    ),
+    (
+        "show_hidden_things.timeouts",
+        "ShowHiddenThings",
+        "showTimeouts",
+    ),
+    (
+        "show_hidden_things.invites_paused",
+        "ShowHiddenThings",
+        "showInvitesPaused",
+    ),
     (
         "anonymise_file_names.method",
         "AnonymiseFileNames",
@@ -830,6 +903,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
 
 /// Vencord's name for a choice → ours, where they differ.
 const CHOICES: &[(&str, &[(&str, &str)])] = &[
+    ("replace_google_search.engine", &[("off", "menu")]),
     (
         "anonymise_file_names.method",
         &[("0", "random"), ("1", "consistent"), ("2", "timestamp")],

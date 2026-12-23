@@ -43,10 +43,16 @@ const CHOICES = {
   "one_ping_per_dm.channels": { both: "All DMs", user: "DMs with one person", group: "Group DMs" },
   "message_link_embeds.list_mode": { blacklist: "Everywhere but there", whitelist: "Only there" },
   "dearrow.replace": { everything: "Titles and thumbnails", titles: "Titles", thumbnails: "Thumbnails" },
+  "better_role_context.format": { png: "PNG", webp: "WebP", jpg: "JPG" },
+  "replace_google_search.engine": Object.fromEntries([["menu", "A menu with all of them"], ...Object.keys(ENGINES).map(n => [n, n]), ["custom", "Your own (below)"]]),
   "custom_rpc.kind": ["Playing", "Streaming", "Listening to", "Watching", "Competing in"],
 };
 const ROWS = { "text_replace.rules": { find: "", replace: "", regex: false }, "custom_rpc.buttons": { label: "", url: "" } };
 const LABELS = {
+  both_styles: "Role dots and coloured names together", "better_role_dot.profile": "Dots you can click in profiles too", "better_role_context.format": "File type of role icons",
+  engine: "Search with", custom_name: "Name of your own search engine", custom_url: "Its address, up to where the text goes (https://…?q=)", original_in_chat: "The original file in the chat too (slower, and GIFs always move)",
+  server_first: "Swap them: a normal click shows the server profile", timeouts: "Who's timed out", invites_paused: "When a server paused its invites", apple_music: "Apple Music",
+  own: "Your own lines (one per line)", ashcord: "Ashcord's lines", discord: "Discord's lines", replace_events: "Also during events", "client_theme.color": "Colour", strength: "How strong (percent)",
   active: "On right now", auto_disable: "Turn off after one message", hide: "Always hide (names or application IDs, one per line)",
   always_show: "Never hide (names or application IDs, one per line)", names: "User ID and the name you want to see", tags: "Command name (without /) and its text",
   "music_rich_presence.username": "Your ListenBrainz user name", cache_size: "Messages to remember", write_log: "Also keep a log file (ashcord log shows it)",
@@ -116,6 +122,7 @@ function Option({ id, name }) {
   }
   if (typeof value === "boolean") return h("div", { className: "ashcord-option ashcord-line" }, h("span", null, text), h(Switch, { on: value, onChange: save, label: text }));
   if (typeof value === "number") return field(h(Text, { type: "number", min: 0, step: DECIMAL.has(path) ? "any" : 1, value, onChange: v => { if ((DECIMAL.has(path) ? /^\d*\.?\d+$/ : /^\d+$/).test(v)) save(Number(v)); } }));
+  if (name === "color") return field(h("input", { type: "color", value, onChange: e => save(e.target.value) }));
   if (typeof value === "string") return field(h(Text, { type: "text", value, onChange: save }));
   if (ROWS[path]) return h("div", { className: "ashcord-option" }, h("span", null, text), h(Rows, { rows: value, empty: ROWS[path], onChange: save, name: text }));
   if (Array.isArray(value)) return field(h(Text, { many: true, rows: 3, value: value.join("\n"), onChange: v => save(v.split("\n").map(l => l.trim()).filter(Boolean)) }));
@@ -195,7 +202,7 @@ document.head.append(el("style", {}, `
   .ashcord-rows, .ashcord-rows > div { display: flex; gap: 8px; }
   .ashcord-rows { flex-direction: column; align-items: flex-start; }
   .ashcord-rows > div { align-self: stretch; align-items: center; }
-  .ashcord-colors input { width: 44px !important; height: 36px; padding: 2px !important; }
+  .ashcord-colors input, .ashcord-option > input[type="color"] { width: 44px !important; height: 36px; padding: 2px !important; }
   .ashcord-rows label { display: flex; align-items: center; gap: 4px; }
   .ashcord-switch { position: relative; flex: none; width: 40px; height: 24px; padding: 0; border-radius: 12px; background: #80848e; cursor: pointer; transition: background .15s; }
   .ashcord-switch > span { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }

@@ -4,6 +4,12 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
 
 ## [Unreleased]
 
+- 14 more plugins from Vencord: `better_role_dot`, `better_role_context`, `replace_google_search`,
+  `fix_codeblock_gap`, `sticker_paste`, `fix_images_quality`, `account_panel_server_profile`,
+  `show_hidden_things`, `better_gif_picker`, `open_in_app`, `loading_quotes`, `no_middle_click_paste`,
+  `client_theme` and `oneko`.
+- Most plugins that had fewer options than Vencord's now have them, on the settings page and in
+  `config.toml`, and `ashcord import-vencord` brings your Vencord choices over.
 - Faster: Ashcord now changes Discord's code once, on its way to the window, instead of in the window at
   every start. The window can cache the result, so Discord starts as fast as without Ashcord.
 - Faster: requests and events no longer wait about 8 ms each while Ashcord looks up which plugins are on.

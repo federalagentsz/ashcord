@@ -25,9 +25,9 @@ If you also run Vencord, turn on each plugin in only one of the two.
 | `no_track` | NoTrack | Answers Discord's analytics (`/science`, `/metrics`) and crash reports locally, so nothing is sent. On by default. `allow_badge_tracking` (on, as in Vencord) still lets through the game and stream events that badges and quests count. |
 | `silent_typing` | SilentTyping | A button by the chat box (and `/silenttype`) hides or shows that you're typing. |
 | `message_logger` | MessageLogger | Deleted messages stay on screen in red (`delete_style = "overlay"` for a red background too); edited ones show their earlier versions above the text. Right-click one to see its history or remove it. **Clear Deleted Messages** in the menu of a message, DM, group or channel removes all of them from that chat. Saved to `logs/messages.jsonl` too (`ashcord log`). Your own messages are ignored by default. |
-| `fake_nitro` | FakeNitro | Emoji you can't use (other servers, animated, DMs) are sent as small linked images, and so are stickers from other servers (animated PNG ones don't move; Lottie ones can't be sent). The pickers are unlocked by telling the client it has Nitro. |
-| `relationship_notifier` | RelationshipNotifier | Desktop notification when someone unfriends you, cancels or declines a friend request, or removes you from a server or group DM. Your own actions aren't reported. |
-| `game_activity_toggle` | GameActivityToggle | A button next to your microphone hides or shows the game you're playing. |
+| `fake_nitro` | FakeNitro | Emoji you can't use (other servers, animated, DMs) are sent as small linked images, and so are stickers from other servers (animated PNG ones don't move; Lottie ones can't be sent). The pickers are unlocked by telling the client it has Nitro. Emoji and stickers can be switched off separately, and such links in chats can show as real emoji and stickers. Nitro themes and stream quality aren't included. |
+| `relationship_notifier` | RelationshipNotifier | Desktop notification when someone unfriends you, cancels or declines a friend request, or removes you from a server or group DM. Your own actions aren't reported. `offline_removals` also tells you what happened while Ashcord was off. |
+| `game_activity_toggle` | GameActivityToggle | A button next to your microphone hides or shows the game you're playing. `hide_listening` hides music too. |
 | `unindent` | Unindent | Strips the shared indentation from code blocks you send. |
 | `clear_urls` | ClearURLs | Strips tracking parameters (`utm_*`, `si`, `fbclid`, …) from links you send or edit. Built-in rules, plus the full ClearURLs list (downloaded in the background, cached for a week; `download_rules = false` to skip). |
 | `send_timestamps` | SendTimestamps | A button by the chat box opens a date picker and adds the timestamp to your message. `` `17:30` `` or `` `5:30pm` `` in backticks becomes one too (`replace_times`), in your computer's time zone. |
@@ -40,7 +40,7 @@ If you also run Vencord, turn on each plugin in only one of the two.
 | `voice_messages` | VoiceMessages | Switches on Discord's own voice message recorder in the desktop app. Not tried in the desktop app yet. |
 | `disable_call_idle` | DisableCallIdle | Your client is told every server's AFK timeout is 24 days, so it never moves you to the AFK channel. The 3-minute kick when alone in a DM call is a client timer and isn't covered. |
 | `better_sessions` | BetterSessions | Desktop notification the first time your account comes online on a new kind of device (client and OS, remembered in `known-sessions.txt`). Session names and timestamps on the Devices page are UI and aren't included. |
-| `anonymise_file_names` | AnonymiseFileNames | Files you upload are sent under a random 7-character name, keeping the extension and any `SPOILER_` prefix. |
+| `anonymise_file_names` | AnonymiseFileNames | Files you upload are sent under a random name (`method`: random, the same name for all, or the time), keeping the extension and any `SPOILER_` prefix. There's no switch on each upload. |
 | `auto_dnd_while_playing` | AutoDNDWhilePlaying | While a game is in your status, others see you as Do Not Disturb (`status` to pick another). Your own client still notifies you; invisible is left alone. |
 | `custom_idle` | CustomIdle | The client never switches you to Idle on its own; it keeps the status you picked. Vencord's custom timeout isn't included. |
 | `custom_rpc` | CustomRPC | Adds a rich presence of your own to your status (name, details, state, asset keys, elapsed time, buttons) from `config.toml`. Images must be asset keys of your application; image links aren't supported. |
@@ -50,7 +50,7 @@ If you also run Vencord, turn on each plugin in only one of the two.
 | `no_blocked_messages` | NoBlockedMessages | New messages from people you blocked are dropped instead of showing "1 blocked message". Older history still shows the placeholder. |
 | `no_reply_mention` | NoReplyMention | Replies start with the ping switched off; Shift+click Reply, or the switch above the chat box, turns it on. There's no per-user exception list. |
 | `one_ping_per_dm` | OnePingPerDM | In a DM only the first unread message notifies; the rest arrive silently until you read the DM. `allow_mentions` lets messages that mention you through. |
-| `text_replace` | TextReplace | Replaces text in messages you send, by plain or regex rules from `config.toml`. |
+| `text_replace` | TextReplace | Replaces text in messages you send, by plain or regex rules, with a box to try them on the settings page. |
 | `custom_commands` | CustomCommands | Your own `/name` commands, listed as you type `/`, that send a text you saved. No arguments, no private replies. |
 | `override_forum_defaults` | OverrideForumDefaults | Forum and media channels open in the layout (`list`/`gallery`) and sort order (`activity`/`created`) you choose. |
 | `pin_dms` | PinDMs | Named, coloured, collapsible sections at the top of the DM list. Right-click a DM → **Pin DMs** to make a section or add to one; right-click a section's name to edit, move or delete it. `order = "custom"` lets you move the DMs in a section too. Changes the desktop client's own code (see below). Sections live in `config.toml`, not on your account. |
@@ -62,16 +62,16 @@ If you also run Vencord, turn on each plugin in only one of the two.
 | `edit_users` | EditUsers | Right-click someone → **Edit User** to give them your own name for them. Only you see it. Avatars, banners and colours can't be changed. |
 | `message_link_embeds` | MessageLinkEmbeds | Message links show a preview of the message, if your client has loaded it since Ashcord started (the last 3000 are kept). Vencord fetches the others; Ashcord makes no requests with your account. |
 | `view_raw` | ViewRaw | A `<>` button on messages, and **View Raw** in the menus of messages, users, servers and channels, show the text and data with copy buttons. |
-| `preview_message` | PreviewMessage | While you type, an eye button shows how the message will look, only to you. Attachments aren't included. |
+| `preview_message` | PreviewMessage | While you type, an eye button shows how the message will look, only to you. |
 | `server_info` | ServerInfo, MemberCount | Right-click a server → **Server Info** for its owner, dates, members, boosts and which friends are in it. Online and total members above the member list. |
-| `vc_narrator` | VcNarrator | Says out loud who joins, leaves or moves in your voice channel, with the system's voice (Linux needs `spd-say` or `espeak`). The spoken texts, voice and speed can't be changed, and it doesn't announce muting. |
+| `vc_narrator` | VcNarrator | Says out loud who joins, leaves or moves in your voice channel, with the system's voice (Linux needs `spd-say` or `espeak`). You can change the voice, speed, volume and spoken texts, and have it announce muting and deafening. |
 | `media_links` | VoiceDownload, CopyStickerLinks, CopyEmojiMarkdown, ImageFilename, ReverseImageSearch | A download button on voice messages, **Search Image** in a picture's menu, copy items for emoji and stickers, and a picture's file name when you point at it. |
 | `view_icons` | ViewIcons, CopyUserURLs | **View Avatar**, **View Icon** and **View Banner** in the menus of users, servers and groups, and **Copy User URL**. |
 | `permissions_viewer` | PermissionsViewer | **Permissions** in the menus of members, servers and channels: every role, and what it allows or denies. |
 | `call_timer` | CallTimer | How long you've been in the call, under "Voice Connected". |
 | `jump_to_top` | JumpToTop | An arrow above the chat jumps to its first message. |
 | `review_db` | ReviewDB | Reviews from ReviewDB on profiles. Their user ID goes to ReviewDB when you open a profile. Reading only. |
-| `dearrow` | Dearrow | YouTube previews get the titles people suggest on DeArrow. The video's ID goes to `sponsor.ajay.app`. Thumbnails aren't changed. |
+| `dearrow` | Dearrow | YouTube previews get the titles people suggest on DeArrow. The video's ID goes to `sponsor.ajay.app`. Thumbnails can be changed too: Ashcord fetches those from DeArrow (not on PTB and Canary). |
 | `music_rich_presence` | MusicRichPresence | Your status shows the song you play, from ListenBrainz (`username`). Not Last.fm, which needs an API key. No album art or links. |
 | `blur_nsfw` | BlurNSFW | Pictures and videos in age-restricted channels are blurred until you point at them. |
 | `reveal_all_spoilers` | RevealAllSpoilers | Ctrl+click a spoiler to open every spoiler in the message; Ctrl+Shift+click opens all of them in the chat. |
@@ -101,7 +101,7 @@ If you also run Vencord, turn on each plugin in only one of the two.
 | `bigger_stream_preview` | BiggerStreamPreview | Right-click someone who streams to see the preview in full size. |
 | `no_mosaic` | NoMosaic | Pictures in a message are shown one by one instead of in a grid. |
 | `copy_file_contents` | CopyFileContents | A button on text files copies what's in them. |
-| `better_folders` | BetterFolders | Servers of open folders get a second column. `close_others` keeps one folder open at a time. Vencord's other looks aren't included. |
+| `better_folders` | BetterFolders | Servers of open folders get a second column. `close_others` keeps one folder open at a time. See its settings for the other looks; folder icons can't be kept in the list. |
 | `plain_folder_icon` | PlainFolderIcon | Folders show a folder icon instead of small server icons. |
 | `server_list_indicators` | ServerListIndicators | Shows how many friends are online (and your number of servers) in the server list. |
 | `muted_servers_activity_badge` | MutedServersActivityBadge | Muted servers show the icon for voice chats and activities too. |
@@ -125,6 +125,20 @@ If you also run Vencord, turn on each plugin in only one of the two.
 | `dont_round_my_timestamps` | DontRoundMyTimestamps | "7 days ago" is never rounded up to "a week ago" too soon. |
 | `streamer_mode_on_stream` | StreamerModeOnStream | Streamer mode goes on when you start a stream and off when you stop. |
 | `color_sighted` | ColorSighted | Status dots are all round, as they were before the shapes. |
+| `better_role_dot` | BetterRoleDot | Click a role's dot to copy its colour, in profiles too. `both_styles` shows dots and coloured names together. |
+| `better_role_context` | BetterRoleContext | A role's right-click menu gets **Edit Role**, **Copy Role Color** and **View Role Icon**. Discord only has that menu with its Developer Mode on. |
+| `replace_google_search` | ReplaceGoogleSearch | **Search Text** in a message's menu offers 11 search engines, or goes straight to the one you pick (your own too). |
+| `fix_codeblock_gap` | FixCodeblockGap | No empty line between a code block and the text below it. |
+| `sticker_paste` | StickerPaste | A sticker you pick waits in the chat box instead of being sent right away. |
+| `fix_images_quality` | FixImagesQuality | Pictures load with every pixel they have (up to about 2.4 million in the chat), the original when enlarged. Uses more data, so chats with many pictures load slower. |
+| `account_panel_server_profile` | AccountPanelServerProfile | Right-click your account panel to see your profile in this server; `server_first` swaps the two. |
+| `show_hidden_things` | ShowHiddenThings | See who's timed out and whether a server paused its invites without being a moderator. The member safety page isn't included. |
+| `better_gif_picker` | BetterGifPicker | The GIF picker opens with your favourites. |
+| `open_in_app` | OpenInApp | Links to Spotify, Steam, Epic Games, Tidal and Apple Music open in their apps. Short links (`spotify.link`, `s.team`) still open in the browser. |
+| `loading_quotes` | LoadingQuotes | Other lines on Discord's loading screen: Ashcord's, your own, Discord's, or a mix. |
+| `no_middle_click_paste` | NoMiddleClickPaste | The middle mouse button doesn't paste (Linux). |
+| `client_theme` | ClientTheme | Gives Discord a colour of your choice. Made for the dark themes: in the light one, white areas stay white. It's only styles, so nothing runs while you use Discord. |
+| `oneko` | oneko | A cat follows your mouse. It stays away if your system asks for less motion. |
 
 Most plugins switch on and off at once. The settings page offers a reload for the ones that change what
 Discord sends, which apply to what your client loads from then on.
@@ -142,14 +156,12 @@ Translate needs an API key for any translator that allows this use, and Ashcord 
 USRBG and Decor can't work from here: the client loads their pictures itself, from image servers that
 Ashcord's certificate leaves alone on purpose.
 
-**Theme layer (Phoenix):** FixDiscordCss, FixCodeblockGap, ShikiCodeblocks, ClientTheme, BetterRoleDot,
-ThemeAttributes, custom themes.
+**Theme layer (Phoenix):** FixDiscordCss, ShikiCodeblocks, ThemeAttributes, custom themes.
 
-**Hook layer:** possible in today's client, not built yet: AccountPanelServerProfile, SpotifyControls,
-BetterSettings, FavoriteGifSearch, FullUserInChatbox, ShowHiddenThings, ImplicitRelationships, OpenInApp,
-BetterGifAltText, PermissionFreeWill, AddAttachments, BetterGifPicker, BetterNotesBox, BetterRoleContext,
-BetterSearch, DirectFileDownload, ExpressionManager, FullSearchContext, LoadingQuotes, NoMiddleClickPaste,
-oneko, ReplaceGoogleSearch, ShowConnections, StickerPaste, XSOverlay; and the UI halves of the plugins
+**Hook layer:** possible in today's client, not built yet: SpotifyControls, BetterSettings,
+FavoriteGifSearch, FullUserInChatbox, ImplicitRelationships, BetterGifAltText, PermissionFreeWill,
+AddAttachments, BetterNotesBox, BetterSearch, DirectFileDownload, ExpressionManager, FullSearchContext,
+ShowConnections, XSOverlay; and the UI halves of the plugins
 above (the DM-call idle kick and the BetterSessions Devices page). SortFriendRequests isn't needed:
 Discord sorts them newest first by itself.
 
@@ -157,7 +169,7 @@ These need Discord to be asked for something with your account, or told to do so
 clicking Discord's own button for it. Ashcord doesn't do that: ReadAllNotificationsButton, WhoReacted,
 UserMessagesPronouns, UnsuppressEmbeds, GreetStickerPicker.
 
-These were looked at for a network-level version and don't have a sound one. ShowHiddenThings and
+These were looked at for a network-level version and don't have a sound one.
 PermissionFreeWill would need fake permissions, which make the client attempt actions Discord then
 refuses. ShowConnections is already on screen. GifProviderSwitcher
 has nothing left to switch: the client no longer picks the provider.
@@ -169,8 +181,7 @@ ServerListAPI, UserSettingsAPI), Settings, SupportHelper, CrashHandler, Concaten
 VencordToolbox, StartupTimings, ReactErrorDecoder, ConsoleJanitor and ConsoleShortcuts are Vencord's
 own plumbing for patching and debugging the web client. Ashcord's `Plugin` hooks do the same jobs for
 its plugins: `on_request` is MessageEvents, gateway rewrites are MessageUpdater, `notify` is Notices.
-F8Break and NoDevtoolsWarning are about the Electron devtools. FixImagesQuality is about image URLs the
-client builds itself. FixYoutubeEmbeds, BetterYouTubeEmbeds and FixSpotifyEmbeds change YouTube's and
+F8Break and NoDevtoolsWarning are about the Electron devtools. FixYoutubeEmbeds, BetterYouTubeEmbeds and FixSpotifyEmbeds change YouTube's and
 Spotify's players, which Ashcord deliberately never opens up (its certificate only covers Discord). Also
 YoutubeAdblock and SpotifyCrack (YouTube- and Spotify-side, not Discord's). NoDefaultHangStatus
 isn't in the Vencord build this port worked from.

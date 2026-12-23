@@ -28,6 +28,7 @@ mod no_blocked_messages;
 mod no_profile_themes;
 mod no_track;
 mod one_ping_per_dm;
+pub mod open_in_app;
 mod override_forum_defaults;
 mod relationship_notifier;
 mod send_timestamps;
@@ -129,7 +130,7 @@ pub trait Plugin: Send + Sync {
 
 /// Plugins that only change what Discord's window shows or does: all of the work is in `src/client/`.
 /// ID, Vencord name and description.
-const IN_CLIENT: [(&str, &str, &str); 70] = [
+const IN_CLIENT: [(&str, &str, &str); 83] = [
     (
         "pin_dms",
         "PinDMs",
@@ -476,6 +477,67 @@ const IN_CLIENT: [(&str, &str, &str); 70] = [
         "ColorSighted",
         "Status dots are all round, as they were before the shapes",
     ),
+    (
+        "better_role_dot",
+        "BetterRoleDot",
+        "Click a role's dot to copy its colour; dots and coloured names together if you like",
+    ),
+    (
+        "better_role_context",
+        "BetterRoleContext",
+        "Edit a role, copy its colour or see its icon from its right-click menu",
+    ),
+    (
+        "replace_google_search",
+        "ReplaceGoogleSearch",
+        "Search for selected text with the search engine of your choice",
+    ),
+    (
+        "fix_codeblock_gap",
+        "FixCodeblockGap",
+        "No empty line between a code block and the text below it",
+    ),
+    (
+        "sticker_paste",
+        "StickerPaste",
+        "A sticker you pick waits in the chat box instead of being sent right away",
+    ),
+    (
+        "fix_images_quality",
+        "FixImagesQuality",
+        "Pictures load in full quality, which uses more data",
+    ),
+    (
+        "account_panel_server_profile",
+        "AccountPanelServerProfile",
+        "Right-click your account panel to see your profile in this server",
+    ),
+    (
+        "show_hidden_things",
+        "ShowHiddenThings",
+        "See who's timed out and whether invites are paused without being a moderator",
+    ),
+    (
+        "better_gif_picker",
+        "BetterGifPicker",
+        "The GIF picker opens with your favourites",
+    ),
+    (
+        "loading_quotes",
+        "LoadingQuotes",
+        "Other lines on Discord's loading screen, your own too",
+    ),
+    (
+        "no_middle_click_paste",
+        "NoMiddleClickPaste",
+        "The middle mouse button doesn't paste (Linux)",
+    ),
+    (
+        "client_theme",
+        "ClientTheme",
+        "Give all of Discord a colour of your choice",
+    ),
+    ("oneko", "oneko", "A cat follows your mouse"),
 ];
 
 struct InClient(usize);
@@ -499,6 +561,7 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(dearrow::Dearrow::default()),
         Box::new(fake_nitro::FakeNitro),
         Box::new(relationship_notifier::RelationshipNotifier::default()),
+        Box::new(open_in_app::OpenInApp),
         Box::new(game_activity::GameActivityToggle),
         Box::new(unindent::Unindent),
         Box::new(clear_urls::ClearUrls::default()),

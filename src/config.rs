@@ -160,6 +160,20 @@ plugins! {
     dont_round_my_timestamps: Toggle,
     streamer_mode_on_stream: Toggle,
     color_sighted: Toggle,
+    better_role_dot: BetterRoleDot,
+    better_role_context: BetterRoleContext,
+    replace_google_search: ReplaceGoogleSearch,
+    fix_codeblock_gap: Toggle,
+    sticker_paste: Toggle,
+    fix_images_quality: FixImagesQuality,
+    account_panel_server_profile: AccountPanelServerProfile,
+    show_hidden_things: ShowHiddenThings,
+    better_gif_picker: Toggle,
+    open_in_app: OpenInApp,
+    loading_quotes: LoadingQuotes,
+    no_middle_click_paste: Toggle,
+    client_theme: ClientTheme,
+    oneko: Toggle,
 }
 
 /// Plugins that start switched off and have a few options: `name: type = default`.
@@ -181,6 +195,53 @@ macro_rules! with_options {
 }
 
 with_options! {
+    BetterRoleDot {
+        /// Role dots and coloured names at the same time.
+        both_styles: bool = false,
+        /// Dots you can click in profiles too.
+        profile: bool = true,
+    }
+    BetterRoleContext {
+        format: String = "png".into(),
+    }
+    ReplaceGoogleSearch {
+        /// `menu` offers all of them, `custom` is the one below.
+        engine: String = "menu".into(),
+        custom_name: String = String::new(),
+        /// The text goes at the end.
+        custom_url: String = String::new(),
+    }
+    FixImagesQuality {
+        /// The file as it was uploaded, whatever its size.
+        original_in_chat: bool = false,
+    }
+    AccountPanelServerProfile {
+        /// Swap them: a normal click shows the server profile.
+        server_first: bool = false,
+    }
+    ShowHiddenThings {
+        timeouts: bool = true,
+        invites_paused: bool = true,
+    }
+    OpenInApp {
+        spotify: bool = true,
+        steam: bool = true,
+        epic: bool = true,
+        tidal: bool = true,
+        apple_music: bool = true,
+    }
+    LoadingQuotes {
+        own: Vec<String> = Vec::new(),
+        ashcord: bool = true,
+        discord: bool = false,
+        /// Also in place of the special ones Discord shows during events.
+        replace_events: bool = true,
+    }
+    ClientTheme {
+        color: String = "#5865f2".into(),
+        /// 0 to 100.
+        strength: u32 = 40,
+    }
     TypingIndicator {
         avatars: bool = true,
         /// Also for the channel you have open.

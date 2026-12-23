@@ -183,6 +183,18 @@ async fn forward(
                 let tried = crate::plugins::text_replace::try_out(rules, &text);
                 Ok(Response::new(full(serde_json::to_vec(&tried)?)))
             }
+            ("POST", "open") if own => {
+                let body = Limited::new(body, 1 << 12).collect().await;
+                let body = body.map_err(|e| anyhow::anyhow!("reading the link: {e}"))?;
+                let link: String = serde_json::from_slice(&body.to_bytes())?;
+                let o = app.cfg().plugins.open_in_app.clone();
+                let open = move || crate::plugins::open_in_app::open(&o, &link);
+                let mut r = Response::new(empty());
+                if !tokio::task::spawn_blocking(open).await? {
+                    *r.status_mut() = StatusCode::NOT_FOUND;
+                }
+                Ok(r)
+            }
             ("GET", _) if own && what.starts_with("thumb/") => {
                 let picture = crate::plugins::dearrow::thumbnail(&what["thumb/".len()..]).await;
                 let mut r = Response::new(empty());

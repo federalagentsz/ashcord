@@ -564,3 +564,197 @@ hook("hideGroup", ({ messages }) => {
   const relations = store("RelationshipStore");
   return !!by && (relations.isBlocked(by) || (options("no_blocked_messages").ignored_users && relations.isIgnored(by)));
 }, () => false);
+
+// ---- better_role_dot ----
+
+patch("better_role_dot", "M0 4C0 1.79086 1.79086 0 4 0H16", /(let\{color:(\i),.{0,600}?),viewBox:"0 0 20 20"/, '$1,...window.ashcord.roleDot($2),viewBox:"0 0 20 20"');
+ashcord.roleDot = color => (color && on("better_role_dot")
+  ? { style: { cursor: "pointer" }, onClick: e => { e.stopPropagation(); copy(color); } } : {});
+patch("better_role_dot", '"dot"===', /(?<=children:\[)(?="dot"===\i\?)/g, "window.ashcord.profileDots()||");
+ashcord.profileDots = () => on("better_role_dot") && options("better_role_dot").profile;
+patch("better_role_dot", '"dot"===', /"(?:username|dot)"===\i(?![\w$.])/g, "(window.ashcord.bothDots()||$&)");
+ashcord.bothDots = () => on("better_role_dot") && options("better_role_dot").both_styles;
+
+// ---- better_role_context ----
+
+menu("better_role_context", ["dev-context"], t => {
+  const guildId = here()?.guild_id, role = guildId && store("GuildRoleStore").getRole(guildId, t.id);
+  if (!role) return null;
+  const settings = member(find("GuildSettingsActionCreators"), v => v.selectRole && v.open);
+  const allowed = store("PermissionStore").getGuildPermissionProps(store("GuildStore").getGuild(guildId)).canManageRoles;
+  return [
+    allowed && item("edit-role", "Edit Role", () => settings.open(guildId, "ROLES").then(() => settings.selectRole(role.id))),
+    role.colorString && item("role-color", "Copy Role Color", () => copy(role.colorString)),
+    role.icon && item("role-icon", "View Role Icon", () => viewPicture(role.name, `https://cdn.discordapp.com/role-icons/${role.id}/${role.icon}.${options("better_role_context").format}`)),
+  ];
+});
+
+// ---- replace_google_search ----
+
+const ENGINES = {
+  Google: "https://www.google.com/search?q=", DuckDuckGo: "https://duckduckgo.com/?q=", Brave: "https://search.brave.com/search?q=",
+  Bing: "https://www.bing.com/search?q=", Yahoo: "https://search.yahoo.com/search?p=", Yandex: "https://yandex.com/search/?text=",
+  GitHub: "https://github.com/search?q=", Reddit: "https://www.reddit.com/search?q=", Wikipedia: "https://wikipedia.org/w/index.php?search=",
+  Startpage: "https://www.startpage.com/sp/search?query=", Kagi: "https://kagi.com/search?q=",
+};
+patch("replace_google_search", "MESSAGE_MENU_GOOGLE_SEARCHED", /return(?= \i\.isPlatformEmbedded&&null!=\i&&)/, "return !window.ashcord.ownSearch()&&");
+ashcord.ownSearch = () => on("replace_google_search");
+menu("replace_google_search", ["message"], () => {
+  const text = document.getSelection()?.toString().trim();
+  if (!text) return null;
+  const { engine, custom_name, custom_url } = options("replace_google_search");
+  const all = /^https?:\/\//.test(custom_url) ? { ...ENGINES, [custom_name || "Custom"]: custom_url } : ENGINES;
+  const name = engine === "custom" ? custom_name || "Custom" : engine;
+  const go = name => () => window.open(all[name] + encodeURIComponent(text), "_blank");
+  if (all[name]) return item("search", `Search with ${name}`, go(name));
+  return item("search", "Search Text", undefined, { children: Object.keys(all).map(n => item(`search-${n}`, n, go(n))) });
+});
+
+// ---- fix_codeblock_gap ----
+
+patch("fix_codeblock_gap", "```(?:([a-z0-9_+", /match:(\i)=>(\/\^```\(\?:.{0,80}?```\/i\.exec\(\1\))/, "match:$1=>window.ashcord.codeBlock($2,$1)");
+ashcord.codeBlock = (found, text) => {
+  // The line break after the block belongs to it.
+  if (found && on("fix_codeblock_gap") && text[found[0].length] === "\n") found[0] += "\n";
+  return found;
+};
+
+// ---- sticker_paste ----
+
+patch("sticker_paste", '.STICKER_PICKER:return""!==', /(?<=\.STICKER_PICKER:return)(?=""!==)/, " window.ashcord.stickerWaits()||");
+ashcord.stickerWaits = () => on("sticker_paste");
+
+// ---- fix_images_quality ----
+
+patch("fix_images_quality", "handleImageLoad", /(getSrc\(\i\)\{)(?=let \i=arguments\.length>1)/, "$1let own=window.ashcord.imageSrc(this.props,arguments[1]);if(own)return own;");
+ashcord.imageSrc = ({ src, width, height, contentType, trigger }, still) => {
+  if (!on("fix_images_quality") || !contentType?.startsWith("image/") || !src?.includes("/attachments/")) return null;
+  try {
+    const url = new URL(src);
+    if (still && (url.pathname.endsWith(".gif") || contentType === "image/gif")) return null;
+    if (trigger || options("fix_images_quality").original_in_chat) {
+      url.hostname = "cdn.discordapp.com";
+      return url.href;
+    }
+    // Every pixel, up to about 2.4 million: more only costs memory at the size of a chat.
+    const scale = Math.min(1, Math.sqrt(2.4e6 / (width * height)));
+    if (scale < 1) {
+      url.searchParams.set("width", Math.round(width * scale));
+      url.searchParams.set("height", Math.round(height * scale));
+    }
+    return url.href;
+  } catch { return null; }
+};
+
+// ---- account_panel_server_profile ----
+
+let otherProfile = false;
+patch("account_panel_server_profile", '{type:"account_popout"', /(return)(\(0,\i\.jsx\)\(\i,)(\{currentUser:\i,openedAt:\i,.{0,120}?\})(?=\)\},position:"top")/, "$1 window.ashcord.panelProfile($3)||$2$3");
+patch("account_panel_server_profile", '{type:"account_popout"', /(?<=\("div",\{ref:\i,style:\i,)(?=onMouseEnter:\i,onMouseDown:\i,onClick:)/, "...window.ashcord.panelMouse(),");
+hook("panelMouse", () => (on("account_panel_server_profile") ? {
+  onClickCapture: e => { if (e.isTrusted) otherProfile = false; },
+  onContextMenu: e => {
+    if (!here()?.guild_id) return;
+    e.preventDefault();
+    otherProfile = true;
+    e.currentTarget.click();
+  },
+} : {}), () => ({}));
+hook("panelProfile", ({ currentUser, onClose, setPopoutRef }) => {
+  const channel = here();
+  if (!on("account_panel_server_profile") || !channel?.guild_id || otherProfile === options("account_panel_server_profile").server_first) return null;
+  const Profile = member(find(".isNonUserBot()?", ",onClickContainer:"), v => typeof v === "function" || v.$$typeof);
+  return h(Profile, { user: currentUser, currentUser, guildId: channel.guild_id, channelId: channel.id, setPopoutRef, closePopout: onClose });
+});
+
+// ---- show_hidden_things ----
+
+ashcord.hidden = what => on("show_hidden_things") && options("show_hidden_things")[what];
+patch("show_hidden_things", "showCommunicationDisabledStyles", /\i\.\i\.canManageUser\(\i\.\i\.MODERATE_MEMBERS,\i\.author,\i\)/, "(window.ashcord.hidden('timeouts')||$&)");
+patch("show_hidden_things", ".INVITES_DISABLED)||", /(function\(\i\)\{let (\i)=\i\(\i\),(\i)=\i\(\i\);return )\2&&\3/, "$1($2||window.ashcord.hidden('invites_paused'))&&$3");
+
+// ---- better_gif_picker ----
+
+patch("better_gif_picker", "state={resultType:null,", /state=\{resultType:null/, "state={resultType:window.ashcord.gifStart()");
+ashcord.gifStart = () => (on("better_gif_picker") ? "Favorites" : null);
+
+// ---- open_in_app ----
+
+document.addEventListener("click", e => {
+  const link = e.button === 0 && on("open_in_app") && e.target.closest?.('a[href^="https://"]');
+  // Ashcord opens it, and knows which addresses belong to an app (open_in_app.rs).
+  if (!link || !/^https:\/\/(open\.spotify|steamcommunity|store\.steampowered|help\.steampowered|store\.epicgames|(listen\.)?tidal|(geo\.)?music\.apple)\.com\//.test(link.href)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  send("POST", "open", link.href).catch(() => window.open(link.href, "_blank"));
+}, true);
+
+// ---- loading_quotes ----
+
+const QUOTES = [
+  "Teaching the hamsters to run faster…", "Looking for the any key…", "Counting to infinity, almost there…", "Have you had some water today?",
+  "Untangling the cables…", "Your friends missed you. Probably.", "Convincing the server you're not a robot…", "Nothing to see here. Yet.",
+  "Dusting off the emoji…", "Blaming the router…", "This text took longer to write than to read.", "Warming up the memes…",
+];
+patch("loading_quotes", "_eventLoadingText=(function", /,(\i)(?=\[\i\(\)\.random\(\1\.length-1\)\]\}\)\(\);_eventLoadingText=)/, ",($1=window.ashcord.quotes($1))");
+patch("loading_quotes", "_eventLoadingText=(function", /_eventLoadingText=(?=\(function)/, "_eventLoadingText=window.ashcord.ownQuotes()?null:");
+ashcord.ownQuotes = () => on("loading_quotes") && options("loading_quotes").replace_events;
+ashcord.quotes = theirs => {
+  if (!on("loading_quotes")) return theirs;
+  const { own, ashcord: ours, discord } = options("loading_quotes");
+  const all = [...own.filter(q => q.trim()), ...(ours ? QUOTES : []), ...(discord ? theirs : [])];
+  return all.length ? all : theirs;
+};
+
+// ---- no_middle_click_paste ----
+
+window.addEventListener("mouseup", e => { if (e.button === 1 && on("no_middle_click_paste")) e.preventDefault(); });
+
+// ---- client_theme ----
+
+const tint = el("style");
+document.head.append(tint);
+const paint = () => {
+  const { enabled, color, strength } = options("client_theme");
+  if (!enabled || !/^#[0-9a-f]{6}$/i.test(color)) { tint.textContent = ""; return; }
+  // Discord makes all its greys from these. White and black stay, so text stays readable.
+  const grey = n => `--neutral-${n}: oklch(from hsl(var(--neutral-${n}-hsl)) l calc(min(l, 1 - l) * ${Math.min(strength, 100) / 250} * var(--ashcord-tinted)) var(--ashcord-hue));`;
+  tint.textContent = `html:root { ${Array.from({ length: 100 }, (_, i) => grey(i + 1)).join("")} }`;
+  const probe = el("i", { style: { color: `oklch(from ${color} l c h)` } });
+  document.head.append(probe);
+  const [, chroma, hue] = getComputedStyle(probe).color.match(/[\d.]+(?:e-?\d+)?/g).map(Number);
+  probe.remove();
+  document.documentElement.style.setProperty("--ashcord-hue", hue || 0);
+  document.documentElement.style.setProperty("--ashcord-tinted", chroma < 0.02 ? 0 : 1);
+};
+paint();
+subscribe(paint);
+
+// ---- oneko ----
+
+const cat = el("div", { ariaHidden: "true", textContent: "🐈", hidden: true, style: { position: "fixed", left: "0", top: "0", zIndex: "9999", fontSize: "28px", lineHeight: "1", pointerEvents: "none" } });
+const paws = { x: 40, y: 40, toX: 40, toY: 40, frame: 0 };
+const walk = () => {
+  const dx = paws.toX - paws.x, dy = paws.toY - paws.y, far = Math.hypot(dx, dy);
+  // It sits down next to the mouse, and nothing runs until the mouse moves again.
+  if (far < 36 || cat.hidden) { cat.textContent = "🐈"; paws.frame = 0; return; }
+  const step = Math.min(5, far);
+  paws.x += dx / far * step;
+  paws.y += dy / far * step;
+  const hop = Math.abs(Math.sin(performance.now() / 70)) * 4;
+  cat.style.transform = `translate(${paws.x - 14}px, ${paws.y - 14 - hop}px) scaleX(${dx > 0 ? -1 : 1})`;
+  paws.frame = requestAnimationFrame(walk);
+};
+const follow = e => {
+  paws.toX = e.clientX;
+  paws.toY = e.clientY;
+  paws.frame ||= requestAnimationFrame(walk);
+};
+const wake = () => {
+  const go = on("oneko") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (go === !cat.hidden) return;
+  cat.hidden = !go;
+  if (go) { document.body.append(cat); window.addEventListener("mousemove", follow, { passive: true }); }
+  else window.removeEventListener("mousemove", follow);
+};
+onStart(() => { wake(); subscribe(wake); });
