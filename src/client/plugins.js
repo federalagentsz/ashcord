@@ -14,12 +14,15 @@ const avatarOf = (user, size) => user.avatar ? picture("avatars", user.id, user.
   : `https://cdn.discordapp.com/embed/avatars/${user.discriminator > 0 ? user.discriminator % 5 : Number((BigInt(user.id) >> 22n) % 6n)}.png`;
 const facts = rows => el("dl", {}, rows.filter(r => r && r[1] != null && r[1] !== "").flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, String(v))]));
 
-function length(seconds) {
+function length(seconds, words) {
   const s = Math.max(0, Math.floor(seconds));
   const two = n => String(n).padStart(2, "0");
   const [d, h, m] = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60];
+  if (words) return [[d, "d"], [h, "h"], [m, "m"], [s % 60, "s"]].filter(([n, unit]) => n || unit === "s").map(p => p.join("")).join(" ");
   return `${d ? `${d}d ` : ""}${two(h)}:${two(m)}:${two(s % 60)}`;
 }
+/** Whether one of `ids` is in a list of IDs from the settings. */
+const listed = (list, ...ids) => ids.some(id => id && list.includes(id));
 /** "2 days", "5 minutes": the biggest unit only. */
 function roughly(ms) {
   const [n, unit] = [[86400e3, "day"], [3600e3, "hour"], [60e3, "minute"], [1e3, "second"]].map(([u, name]) => [Math.round(ms / u), name]).find(([n]) => n >= 1) ?? [0, "second"];
@@ -77,20 +80,25 @@ function StateButton({ plugin, label, d }) {
 // On a message, when the mouse is over it.
 patch("view_raw", '"conversation-more-menu"', /(\i)\?\(0,\i\.jsxs\)\(\i\.Fragment,\{children:\[\i&&\i\?\(0,\i\.jsx\)\(\i\.\i,\{label:\i\.intl\.string\(\i\.\i\.zBoHlf\)/,
   "window.ashcord.popover(arguments[0]),$&");
-const popoverButtons = [({ message, channel }) => on("view_raw")
-  && button("raw", "View Raw", ICONS.raw, () => viewRaw("Message", message, channel), "ashcord-in-popover")];
+const popoverButtons = [({ message }) => {
+  if (!on("view_raw")) return null;
+  const view = () => viewRaw("Message", message), copyIt = e => { e.preventDefault(); copy(message.content); };
+  const left = options("view_raw").click_method === "left";
+  return button("raw", left ? "View Raw (right-click: copy the text)" : "Copy Raw Text (right-click: view)", ICONS.raw, left ? view : copyIt, "ashcord-in-popover",
+    { onContextMenu: left ? copyIt : e => { e.preventDefault(); view(); } });
+}];
 hook("popover", props => popoverButtons.map(make => make(props)));
 
 // After a name in the member list, the DM list and profiles.
 patch("platform_indicators", '"QuestMembersListPopout"', /(jsxs\)\(\i\.Fragment,\{children:\[)(\(0,\i\.jsx\)\(\i,\{user:(\i)\}\),\(0,\i\.jsx\)\(\i,\{isOwner:)/, "$1window.ashcord.marks($3?.id),$2");
 patch("platform_indicators", "PrivateChannel.renderAvatar", /decorators:(\i\.isSystemDM\(\)\?.{0,120}?:null)(?=,withDisplayNameStyles)/, "decorators:[window.ashcord.marks(arguments[0].user?.id),$1]");
-patch("platform_indicators", ".t.GI2A8C", /displayNameTrailing:(\i)\}\);return/, "displayNameTrailing:[$1,window.ashcord.marks(arguments[0].user?.id)]});return");
-hook("marks", id => id ? safe(Marks, { id }) : null);
-function Marks({ id, inChat }) {
+patch("platform_indicators", ".t.GI2A8C", /displayNameTrailing:(\i)\}\);return/, "displayNameTrailing:[$1,window.ashcord.marks(arguments[0].user?.id,'profile')]});return");
+hook("marks", (id, place = "list") => id ? safe(Marks, { id, place }) : null);
+function Marks({ id, place }) {
   useSettings();
   return h("span", { className: "ashcord-marks" },
-    on("platform_indicators") && safe(Platforms, { id }),
-    on("user_voice_show") && !inChat && safe(InVoice, { id }));
+    on("platform_indicators") && options("platform_indicators")[place] && safe(Platforms, { id }),
+    on("user_voice_show") && options("user_voice_show")[place === "list" ? "member_list" : place] && safe(InVoice, { id }));
 }
 
 // After the name above a message.
@@ -99,7 +107,7 @@ hook("messageHeader", message => safe(MessageMarks, { message }));
 function MessageMarks({ message }) {
   useSettings();
   return h(React.Fragment, null,
-    h(Marks, { id: message.author.id, inChat: true }),
+    h(Marks, { id: message.author.id, place: "messages" }),
     on("show_timeout_duration") && safe(Timeout, { message }),
     on("message_latency") && safe(Latency, { message }));
 }
@@ -123,15 +131,18 @@ const section = (title, ...children) => h("section", null, h("h3", null, title),
 // ---- view_raw ----
 
 const PRIVATE = new Set(["email", "phone", "mfaEnabled", "personalConnectionId", "ageVerificationStatus", "customRenderedContent"]);
-function viewRaw(kind, thing, channel) {
-  const json = JSON.stringify(thing, (k, v) => PRIVATE.has(k) ? undefined : typeof v === "bigint" ? String(v) : v instanceof Set ? [...v] : v instanceof Map ? Object.fromEntries(v) : v, 4);
+function viewRaw(kind, thing) {
+  const { sort_keys, strip_private } = options("view_raw");
+  const plain = v => (typeof v === "bigint" ? String(v) : v instanceof Set ? [...v] : v instanceof Map ? Object.fromEntries(v) : v);
+  const sorted = v => (sort_keys && v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
+  const json = JSON.stringify(thing, (k, v) => (strip_private && PRIVATE.has(k) ? undefined : sorted(plain(v))), 4);
   const text = kind === "Message" ? thing.content : null;
   dialog(`${kind} data`, [
     text && el("h2", {}, "Content"), text && el("pre", {}, text),
     el("h2", {}, "Data"), el("pre", {}, json),
   ], [text && ["Copy content", () => { copy(text); return false; }], ["Copy data", () => { copy(json); return false; }], ["Close"]].filter(Boolean), true);
 }
-menu("view_raw", ["message", "message-actions"], t => item("raw", "View Raw", () => viewRaw("Message", t.message)));
+menu("view_raw", ["message", "message-actions"], t => options("view_raw").message_menu && item("raw", "View Raw", () => viewRaw("Message", t.message)));
 menu("view_raw", ["user-context", "user-profile-overflow-menu"], t => t.user && item("raw", "View Raw", () => viewRaw("User", t.user)));
 menu("view_raw", ["guild-context", "guild-header-popout"], t => t.guild && item("raw", "View Raw", () => viewRaw("Server", t.guild)));
 menu("view_raw", ["channel-context", "thread-context", "gdm-context"], t => t.channel && item("raw", "View Raw", () => viewRaw("Channel", t.channel)));
@@ -184,9 +195,10 @@ hook("panel", () => safe(GameActivity, {}));
 function GameActivity() {
   useSettings();
   if (!on("game_activity_toggle")) return null;
-  const hidden = options("game_activity_toggle").active;
-  return button("game", hidden ? "Show the game I'm playing" : "Hide the game I'm playing", hidden ? [ICONS.game, ICONS.slash] : ICONS.game,
-    () => set("game_activity_toggle", { active: !hidden }), `ashcord-in-panel ${hidden ? "ashcord-active" : ""}`, { "aria-pressed": hidden });
+  const { active: hidden, hide_listening } = options("game_activity_toggle");
+  return button("game", `${hidden ? "Show" : "Hide"} the game I'm playing (right-click: ${hide_listening ? "show" : "hide"} my music)`, hidden ? [ICONS.game, ICONS.slash] : ICONS.game,
+    () => set("game_activity_toggle", { active: !hidden }), `ashcord-in-panel ${hidden ? "ashcord-active" : ""}`,
+    { "aria-pressed": hidden, onContextMenu: e => { e.preventDefault(); set("game_activity_toggle", { hide_listening: !hide_listening }); } });
 }
 
 // ---- send_timestamps ----
@@ -217,22 +229,36 @@ function viewPicture(title, url) {
     [["Copy link", () => { copy(url); return false; }], ["Open in browser", () => { window.open(url, "_blank"); return false; }], ["Close"]], true);
   return box;
 }
+/** The picture in the format and size of your choice. Moving pictures and Discord's own ones have just one. */
+const wanted = url => {
+  const { format, size } = options("view_icons");
+  return url.includes("/embed/") ? url : url.replace(/size=\d+/, `size=${size}`).replace(".png?", `.${format}?`);
+};
+patch("view_icons", ".VIEW_AVATAR,", /(null!=(\i)\.user\.avatar\|\|\2\.user\.hasAvatarForGuild\((\i)\)\?)(\i)(:void 0)/, "$1window.ashcord.openAvatar($4,$2,$3)$5");
+// Only in the full profile: in the small one a click opens the full one.
+hook("openAvatar", (own, { user, onOpenProfile }, guildId) => (own || onOpenProfile || !on("view_icons") || !options("view_icons").click_avatar ? own
+  : () => viewPicture(`Avatar of ${nameOf(user)}`, wanted(serverAvatar(user, guildId) ?? avatarOf(user)))), own => own);
+const serverAvatar = (user, guildId) => {
+  const { avatar } = (guildId && store("GuildMemberStore").getMember(guildId, user.id)) || {};
+  return avatar && picture(`guilds/${guildId}/users/${user.id}`, "avatars", avatar);
+};
 menu("view_icons", ["user-context", "user-profile-overflow-menu"], ({ user, guildId }) => {
   if (!user) return null;
-  const inGuild = guildId && store("GuildMemberStore").getMember(guildId, user.id);
+  const inGuild = serverAvatar(user, guildId), decoration = user.avatarDecorationData?.asset;
   const banner = store("UserProfileStore").getUserProfile(user.id)?.banner;
   return [
-    item("avatar", "View Avatar", () => viewPicture(`Avatar of ${nameOf(user)}`, avatarOf(user))),
-    inGuild?.avatar && item("server-avatar", "View Server Avatar", () => viewPicture(`Server avatar of ${nameOf(user)}`, picture(`guilds/${guildId}/users/${user.id}/avatars`, "", inGuild.avatar).replace("avatars//", "avatars/"))),
-    banner && item("banner", "View Banner", () => viewPicture(`Banner of ${nameOf(user)}`, picture("banners", user.id, banner))),
+    item("avatar", "View Avatar", () => viewPicture(`Avatar of ${nameOf(user)}`, wanted(avatarOf(user)))),
+    inGuild && item("server-avatar", "View Server Avatar", () => viewPicture(`Server avatar of ${nameOf(user)}`, wanted(inGuild))),
+    decoration && item("decoration", "View Avatar Decoration", () => viewPicture(`Avatar decoration of ${nameOf(user)}`, `https://cdn.discordapp.com/avatar-decoration-presets/${decoration}.png?size=240`)),
+    banner && item("banner", "View Banner", () => viewPicture(`Banner of ${nameOf(user)}`, wanted(picture("banners", user.id, banner)))),
     item("user-url", "Copy User URL", () => copy(`https://discord.com/users/${user.id}`)),
   ];
 });
 menu("view_icons", ["guild-context", "guild-header-popout"], ({ guild }) => guild && [
-  guild.icon && item("icon", "View Icon", () => viewPicture(`Icon of ${guild.name}`, picture("icons", guild.id, guild.icon))),
-  guild.banner && item("banner", "View Banner", () => viewPicture(`Banner of ${guild.name}`, picture("banners", guild.id, guild.banner))),
+  guild.icon && item("icon", "View Icon", () => viewPicture(`Icon of ${guild.name}`, wanted(picture("icons", guild.id, guild.icon)))),
+  guild.banner && item("banner", "View Banner", () => viewPicture(`Banner of ${guild.name}`, wanted(picture("banners", guild.id, guild.banner)))),
 ]);
-menu("view_icons", ["gdm-context"], ({ channel }) => channel?.icon && item("icon", "View Icon", () => viewPicture(`Icon of ${channel.name}`, picture("channel-icons", channel.id, channel.icon))));
+menu("view_icons", ["gdm-context"], ({ channel }) => channel?.icon && item("icon", "View Icon", () => viewPicture(`Icon of ${channel.name}`, wanted(picture("channel-icons", channel.id, channel.icon)))));
 
 // ---- server_info ----
 
@@ -264,17 +290,21 @@ menu("server_info", ["guild-context", "guild-header-popout"], ({ guild }) => gui
 
 // The member count is above the member list (Vencord: MemberCount).
 patch("server_info", '"---list-spacer-top"', /children:\[(\i\.useMemo\(\(\)=>\(0,\i\.jsx\)\(\i,\{id:\i,role:\i,"aria-label":\i,"aria-multiselectable")/, "children:[window.ashcord.memberCount(arguments[0]),$1");
-hook("memberCount", props => /\bmembers/.test(props.className ?? "") && on("server_info") ? safe(MemberCount, {}) : null);
-function MemberCount() {
-  const [guild, all, online] = useStores(["SelectedGuildStore", "GuildMemberCountStore"], () => {
-    const id = store("SelectedGuildStore").getGuildId(), count = store("GuildMemberCountStore");
-    return [id, id && count.getMemberCount(id), id && count.getOnlineCount(id)];
+hook("memberCount", props => /\bmembers/.test(props.className ?? "") && on("server_info") && options("server_info").member_list ? safe(MemberCount, {}) : null);
+// And in the tooltip of a server.
+patch("server_info", '("GuildTooltip")', /(\.isViewingRoles\((\i)\.id\).{0,900}?variant:"body-xs\/normal",children:.{0,60}?\}\):\i\?\?\i)(?=\]\}\))/, "$1,window.ashcord.guildCount($2.id)");
+hook("guildCount", of => on("server_info") && options("server_info").tooltip ? safe(MemberCount, { of }) : null);
+function MemberCount({ of }) {
+  const [all, online, voice] = useStores(["SelectedGuildStore", "GuildMemberCountStore", "VoiceStateStore"], () => {
+    const id = of ?? store("SelectedGuildStore").getGuildId(), count = store("GuildMemberCountStore");
+    return id ? [count.getMemberCount(id), count.getOnlineCount(id), options("server_info").voice_activity ? Object.keys(store("VoiceStateStore").getVoiceStates(id)).length : 0] : [];
   });
-  if (!guild || all == null) return null;
+  if (all == null) return null;
   const dot = color => h("span", { style: { display: "inline-block", width: 8, height: 8, margin: "0 6px 1px 0", borderRadius: "50%", background: color } });
-  return h("div", { className: "ashcord-muted", style: { display: "flex", justifyContent: "center", gap: 16, padding: "16px 8px 0" } },
+  return h("div", { className: "ashcord-muted", style: { display: "flex", justifyContent: "center", gap: 16, padding: of ? "6px 0 0" : "16px 8px 0" } },
     online != null && h("span", { title: "Online" }, dot("#23a55a"), online.toLocaleString()),
-    h("span", { title: "Members" }, dot("#80848e"), all.toLocaleString()));
+    h("span", { title: "Members" }, dot("#80848e"), all.toLocaleString()),
+    voice > 0 && h("span", { title: "In voice", style: { display: "inline-flex", alignItems: "center", gap: 4 } }, icon(ICONS.speaker, 14), voice.toLocaleString()));
 }
 
 // ---- permissions_viewer ----
@@ -290,7 +320,8 @@ const PERMISSIONS = [
   [8, "Priority Speaker"], [22, "Mute Members"], [23, "Deafen Members"], [24, "Move Members"], [32, "Request to Speak"], [44, "Create Events"], [33, "Manage Events"],
 ];
 const allows = (bits, bit) => (BigInt(bits ?? 0) >> BigInt(bit) & 1n) === 1n;
-const rolesOf = guildId => Object.values(store("GuildRoleStore").getRolesSnapshot(guildId) ?? {}).sort((a, b) => b.position - a.position);
+const rolesOf = guildId => Object.values(store("GuildRoleStore").getRolesSnapshot(guildId) ?? {})
+  .sort((a, b) => (b.position - a.position) * (options("permissions_viewer").sort === "lowest" ? -1 : 1));
 
 /** On the left whose permissions there are (`rows`: [name, color, lines]), on the right those of the chosen one. */
 function permissionsDialog(title, rows) {
@@ -398,14 +429,20 @@ function Timeout({ message }) {
   });
   const left = until ? new Date(until) - Date.now() : 0;
   if (left <= 0) return null;
-  return h("span", { className: "ashcord-marks ashcord-muted", title: `Timed out until ${dateTime(until)}` }, icon(ICONS.clock, 14), `${roughly(left)} left`);
+  return h("span", { className: "ashcord-marks ashcord-muted", title: `Timed out until ${dateTime(until)} (${roughly(left)} left)` }, icon(ICONS.clock, 14), options("show_timeout_duration").style === "inline" && `${roughly(left)} left`);
 }
+const OLD_ANDROID = 1471228928;
 function Latency({ message: m }) {
-  if (m.author.bot || m.author.id === currentUser()?.id || !/^\d{17,20}$/.test(m.nonce ?? "")) return null;
-  const late = createdAt(m.id) - createdAt(m.nonce);
+  const o = options("message_latency");
+  if (m.author.bot || (o.ignore_self && m.author.id === currentUser()?.id) || !/^\d{17,20}$/.test(m.nonce ?? "")) return null;
+  let late = createdAt(m.id) - createdAt(m.nonce);
+  // Discord's old Android app counts from another day, 17 days off.
+  const oldApp = o.detect_old_android && -late > OLD_ANDROID - 86400e3;
+  if (oldApp) late += OLD_ANDROID;
   // Over a day apart it isn't a time at all: some clients send other numbers here.
-  if (Math.abs(late) < options("message_latency").seconds * 1000 || Math.abs(late) > 86400e3) return null;
-  const text = late > 0 ? `This message was sent with a delay of ${roughly(late)}` : `This person's clock is ${roughly(-late)} ahead`;
+  if (Math.abs(late) < o.seconds * 1000 || Math.abs(late) > 86400e3) return null;
+  const time = o.show_millis ? `${(Math.abs(late) / 1000).toFixed(3)} seconds` : roughly(Math.abs(late));
+  const text = (late > 0 ? `This message was sent with a delay of ${time}` : `This person's clock is ${time} ahead`) + (oldApp ? ", from an old version of Discord for Android" : "");
   return h("span", { className: "ashcord-marks", role: "img", "aria-label": text, title: text, style: { color: late > 10e3 ? STATUS.dnd : STATUS.idle } }, icon(ICONS.clock, 14));
 }
 
@@ -435,11 +472,13 @@ function Reviews({ id }) {
   }, [id]);
   if (!found) return null;
   // Type 3 are ReviewDB's own notices.
-  const list = (found.reviews ?? []).filter(r => r.type !== 3);
+  const { hide_blocked, hide_timestamps, show_warning } = options("review_db");
+  const list = (found.reviews ?? []).filter(r => r.type !== 3 && !(hide_blocked && store("RelationshipStore").isBlocked(String(r.sender?.discordID))));
   const title = found.failed ? "Reviews couldn't be loaded" : list.length ? `Show ${found.reviewCount ?? list.length} reviews` : "No reviews yet";
   return section("User Reviews", h("button", {
     type: "button", disabled: !list.length,
-    onClick: () => dialog("User reviews", list.map(r => el("p", {}, el("b", {}, `${r.sender?.username ?? "Someone"}: `), r.comment))),
+    onClick: () => dialog("User reviews", [show_warning && el("p", { className: "ashcord-muted" }, "Reviews are written by other people. Be kind, and don't take them too seriously."),
+      ...list.map(r => el("p", {}, el("b", {}, `${r.sender?.username ?? "Someone"}: `), r.comment, !hide_timestamps && r.timestamp > 0 && el("span", { className: "ashcord-muted" }, ` ${date(r.timestamp * 1000)}`)))]),
   }, title));
 }
 
@@ -456,16 +495,22 @@ hook("callTimer", () => on("call_timer") ? safe(CallTimer, {}) : null);
 function CallTimer() {
   const [, tick] = React.useReducer(n => n + 1, 0);
   React.useEffect(() => { const t = setInterval(tick, 1000); return () => clearInterval(t); }, []);
-  return call.id && h("span", { style: { marginInlineStart: 6, fontVariantNumeric: "tabular-nums" } }, length((Date.now() - call.since) / 1000));
+  return call.id && h("span", { style: { marginInlineStart: 6, fontVariantNumeric: "tabular-nums" } }, length((Date.now() - call.since) / 1000, options("call_timer").format === "human"));
 }
 
 // ---- show_me_your_name ----
 
 patch("show_me_your_name", '="SYSTEM_TAG"', /(onContextMenu:\i,children:)(\i\?\(0,\i\.jsx\)\(\i\.\i,\{userName:\i,.{0,200}?\}\):\i)(?=,"data-text":)/, "$1window.ashcord.userName($2,arguments[0])");
-hook("userName", (shown, { author, message }) => {
-  const { username } = message.author, nick = author.nick;
-  if (!on("show_me_your_name") || !username || nick.toLowerCase() === username.toLowerCase()) return shown;
-  const { mode } = options("show_me_your_name");
+hook("userName", (shown, { author, message, channel, isRepliedMessage }) => {
+  const { mode, friend_nicknames, display_names, in_replies } = options("show_me_your_name");
+  if (!on("show_me_your_name") || (isRepliedMessage && !in_replies)) return shown;
+  const username = (display_names && message.author.globalName) || message.author.username;
+  const friend = friend_nicknames !== "dms" && channel?.guild_id && store("RelationshipStore").getNickname(message.author.id);
+  // In servers: before the name people have there, or only if they have none.
+  const swap = friend && (friend_nicknames === "always" || !memberOf(channel.guild_id, message.author.id)?.nick);
+  const nick = swap ? friend : author.nick;
+  if (swap) shown = nick;
+  if (!username || nick.toLowerCase() === username.toLowerCase()) return shown;
   if (mode === "user") return username;
   const second = text => h("span", { key: "ashcord-name", style: { marginInlineStart: 4, color: "var(--text-muted, #949ba4)", fontWeight: 400 } }, text);
   return mode === "nick-user" ? [shown, second(username)] : [username, second(nick)];
@@ -552,12 +597,14 @@ menu("message_logger", ["message", "message-actions"], ({ message: m }) => [
 // ---- blur_nsfw ----
 
 document.head.append(el("style", {}, `
-  body.ashcord-nsfw [id^="chat-messages-"] .imageWrapper :is(img, video) { filter: blur(24px); transition: filter .2s; }
+  body.ashcord-nsfw [id^="chat-messages-"] .imageWrapper :is(img, video) { filter: blur(var(--ashcord-blur, 10px)); transition: filter .2s; }
   body.ashcord-nsfw [id^="chat-messages-"] .imageWrapper:hover :is(img, video), body.ashcord-nsfw [id^="chat-messages-"] .imageWrapper:focus-within :is(img, video) { filter: none; }`));
 onStart(() => {
   const check = () => {
     const channels = store("ChannelStore"), channel = channels.getChannel(store("SelectedChannelStore").getChannelId());
-    document.body?.classList.toggle("ashcord-nsfw", on("blur_nsfw") && !!(channel?.nsfw || channels.getChannel(channel?.parent_id)?.nsfw));
+    const { enabled, amount, ignored_channels } = options("blur_nsfw");
+    document.body?.classList.toggle("ashcord-nsfw", enabled && !!(channel?.nsfw || channels.getChannel(channel?.parent_id)?.nsfw) && !listed(ignored_channels, channel.id, channel.parent_id));
+    document.body?.style.setProperty("--ashcord-blur", `${amount}px`);
   };
   store("SelectedChannelStore").addChangeListener(check);
   subscribe(check);
@@ -595,8 +642,16 @@ document.addEventListener("click", e => {
 
 // ---- no_reply_mention ----
 
-patch("no_reply_mention", ".shiftKey&&!", /shouldMention:(!\i\.shiftKey&&!(\i))(?=,showMentionToggle:)/g, "shouldMention:window.ashcord.replyPings($1,$2)");
-hook("replyPings", (ping, mine) => on("no_reply_mention") && !mine ? !ping : ping, ping => ping);
+patch("no_reply_mention", ".shiftKey&&!", /channel:(\i),message:(\i),shouldMention:(!\i\.shiftKey&&!(\i))(?=,showMentionToggle:)/g, "channel:$1,message:$2,shouldMention:window.ashcord.replyPings($3,$4,$2,$1)");
+hook("replyPings", (ping, mine, message, channel) => (mine ? ping : pingsBy(message, channel, !ping)), ping => ping);
+/** Whether a reply to `message` pings, with or without Shift. */
+function pingsBy(message, channel, shift) {
+  if (!on("no_reply_mention")) return !shift;
+  const { users, roles, ping_listed, inverse_shift } = options("no_reply_mention");
+  const known = listed(users, message.author.id) || memberOf(channel.guild_id, message.author.id)?.roles.some(r => roles.includes(r));
+  const pings = !!known === ping_listed;
+  return shift ? inverse_shift && !pings : pings;
+}
 
 // ---- custom_commands, spotify_share_commands, silent_typing: the "/" list ----
 
@@ -615,11 +670,33 @@ function commands(like) {
     ...like, id: `-ashcord-${name}`, untranslatedName: name, displayName: name, untranslatedDescription: about, displayDescription: about,
     options: message ? like.options : [], execute,
   });
+  const text = (name, about, required = true) => ({ ...like.options[0], name, displayName: name, untranslatedName: name, description: about, displayDescription: about, untranslatedDescription: about, required });
+  const value = (given, name) => given.find(o => o.name === name)?.value;
+  // {{who}} and {{who=everyone}} in a tag are things to fill in, the second with a value of its own.
+  const BLANK = /\{\{\s*([^{}=]+?)\s*(?:=([^{}]*))?\}\}/g;
+  const tag = (name, content) => {
+    const blanks = [...new Map([...content.matchAll(BLANK)].map(([, key, own]) => [key.toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, "-"), own])).entries()];
+    return {
+      ...make(name, content.slice(0, 100), given => ({ content: content.replaceAll("\\n", "\n").replace(BLANK, (_, key, own) => value(given, key.toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, "-")) ?? own ?? "") })),
+      options: blanks.sort((a, b) => (a[1] == null ? 0 : 1) - (b[1] == null ? 0 : 1)).map(([key, own]) => text(key, own == null ? key : `${key} (${own} if left out)`, own == null)),
+    };
+  };
+  const save = tags => set("custom_commands", { tags });
+  const tagTools = [
+    { ...make("tag-create", "Make a command that sends a text", given => {
+      const name = value(given, "name").trim().toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, "-");
+      save({ ...options("custom_commands").tags, [name]: value(given, "text") });
+    }), inputType: 0, options: [text("name", "The command, without /"), text("text", "What it sends. {{name}} is something to fill in, \\n a new line")] },
+    { ...make("tag-delete", "Remove a command of yours", given => {
+      const { [value(given, "name").trim()]: _, ...tags } = options("custom_commands").tags;
+      save(tags);
+    }), inputType: 0, options: [text("name", "The command, without /")] },
+  ];
   // Ashcord swaps these for the link as the message goes out.
   const spotify = kind => make(kind, `Send the ${kind} you're listening to on Spotify`,
     o => ({ content: `/${kind} ${o.find(o => o.name === "message")?.value ?? ""}`.trim() }), true);
   return [
-    ...(on("custom_commands") ? Object.entries(options("custom_commands").tags).map(([name, content]) => make(name, content.slice(0, 100), () => ({ content }))) : []),
+    ...(on("custom_commands") ? [...Object.entries(options("custom_commands").tags).map(([name, content]) => tag(name, content)), ...tagTools] : []),
     ...(on("spotify_share_commands") ? ["track", "album", "artist"].map(spotify) : []),
     // 0: a command that sends nothing.
     ...(on("silent_typing") ? [{ ...make("silenttype", "Hide or show that you're typing", () => set("silent_typing", { active: !options("silent_typing").active })), inputType: 0 }] : []),

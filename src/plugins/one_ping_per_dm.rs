@@ -67,7 +67,14 @@ impl Plugin for OnePingPerDm {
                         .iter()
                         .any(|u| u.id_at(&["id"]) == me && me.is_some())
                 });
-                if cx.cfg.plugins.one_ping_per_dm.allow_mentions && mentions_me {
+                let o = &cx.cfg.plugins.one_ping_per_dm;
+                let everyone =
+                    p.at(&["d", "mention_everyone"]).and_then(Val::as_bool) == Some(true);
+                let group = cx.account.group_names.contains_key(&c);
+                if (o.allow_mentions && mentions_me)
+                    || (o.allow_everyone && everyone)
+                    || o.channels == if group { "user" } else { "group" }
+                {
                     return;
                 }
                 if pinged.insert(c) {
@@ -106,6 +113,10 @@ mod tests {
         };
         p.on_request(&mut w.cx(), &mut ack);
         assert!(!w.dispatch(&p, MSG).changed);
+        // So are DMs with one person, when it's only for groups.
+        w.cfg.plugins.one_ping_per_dm.channels = "group".into();
+        assert!(!w.dispatch(&p, MSG).changed);
+        w.cfg.plugins.one_ping_per_dm.channels = "both".into();
         // Servers are left alone.
         assert!(
             !w.dispatch(

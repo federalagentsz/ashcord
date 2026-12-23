@@ -7,8 +7,8 @@ use crate::val::Val;
 
 pub struct GameActivityToggle;
 
-/// Activity type 0 = "Playing".
-pub fn strip_games(payload: &mut Val) -> bool {
+/// Take out the activities of a kind: 0 = "Playing", 2 = "Listening to".
+fn strip(payload: &mut Val, kind: i64) -> bool {
     if payload.get("op").and_then(Val::as_i64) != Some(3) {
         return false;
     }
@@ -20,7 +20,7 @@ pub fn strip_games(payload: &mut Val) -> bool {
         return false;
     };
     let before = list.len();
-    list.retain(|a| a.get("type").and_then(Val::as_i64) != Some(0));
+    list.retain(|a| a.get("type").and_then(Val::as_i64) != Some(kind));
     list.len() != before
 }
 
@@ -39,7 +39,8 @@ impl Plugin for GameActivityToggle {
         true
     }
     fn on_send(&self, cx: &mut Cx, payload: &mut Val) -> bool {
-        cx.cfg.plugins.game_activity_toggle.active && strip_games(payload)
+        let o = &cx.cfg.plugins.game_activity_toggle;
+        (o.active && strip(payload, 0)) | (o.hide_listening && strip(payload, 2))
     }
 }
 
@@ -52,10 +53,11 @@ mod tests {
         let mut p = j(
             r#"{"op":3,"d":{"status":"online","activities":[{"type":0,"name":"CS2"},{"type":2,"name":"Spotify"}]}}"#,
         );
-        assert!(strip_games(&mut p));
+        assert!(strip(&mut p, 0));
         assert_eq!(p.at(&["d", "activities"]).unwrap().as_list().len(), 1);
-        assert!(!strip_games(&mut p));
+        assert!(!strip(&mut p, 0));
+        assert!(strip(&mut p, 2));
         let mut hb = j(r#"{"op":1,"d":5}"#);
-        assert!(!strip_games(&mut hb));
+        assert!(!strip(&mut hb, 0));
     }
 }

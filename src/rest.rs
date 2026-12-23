@@ -175,6 +175,31 @@ async fn forward(
                 *r.status_mut() = status;
                 Ok(r)
             }
+            ("POST", "text_replace") if own => {
+                let body = Limited::new(body, 1 << 16).collect().await;
+                let body = body.map_err(|e| anyhow::anyhow!("reading the text: {e}"))?;
+                let text = String::from_utf8_lossy(&body.to_bytes()).into_owned();
+                let rules = &app.cfg().plugins.text_replace.rules;
+                let tried = crate::plugins::text_replace::try_out(rules, &text);
+                Ok(Response::new(full(serde_json::to_vec(&tried)?)))
+            }
+            ("GET", _) if own && what.starts_with("thumb/") => {
+                let picture = crate::plugins::dearrow::thumbnail(&what["thumb/".len()..]).await;
+                let mut r = Response::new(empty());
+                match picture {
+                    Ok(p) => {
+                        let headers = r.headers_mut();
+                        headers.insert(header::CONTENT_TYPE, "image/webp".parse()?);
+                        headers.insert(header::CACHE_CONTROL, "max-age=86400".parse()?);
+                        *r.body_mut() = full(p);
+                    }
+                    Err(e) => {
+                        tracing::debug!("thumbnail: {e:#}");
+                        *r.status_mut() = StatusCode::NOT_FOUND;
+                    }
+                }
+                Ok(r)
+            }
             // Discord's code didn't run with our changes. The script reloads the page after this.
             ("PUT", "misfit") if own => {
                 client::misfit("Discord's code didn't run with our changes");

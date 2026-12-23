@@ -37,6 +37,16 @@ pub fn apply(rules: &[ReplaceRule], text: &str) -> String {
         })
 }
 
+/// What the settings page asks for: a text after the rules, and which patterns can't be read.
+pub fn try_out(rules: &[ReplaceRule], text: &str) -> serde_json::Value {
+    let bad: Vec<_> = rules
+        .iter()
+        .filter(|r| r.regex && regex::Regex::new(&r.find).is_err())
+        .map(|r| &r.find)
+        .collect();
+    serde_json::json!({"text": apply(rules, text), "bad": bad})
+}
+
 impl Plugin for TextReplace {
     fn info(&self) -> Info {
         Info {

@@ -45,7 +45,7 @@ impl Plugin for CustomIdle {
         Info {
             id: "custom_idle",
             vencord: "CustomIdle",
-            about: "You don't go idle on your own after 10 minutes away",
+            about: "Choose after how long you go idle, or never do",
         }
     }
     fn enabled(&self, cfg: &Config) -> bool {
@@ -54,8 +54,9 @@ impl Plugin for CustomIdle {
     fn uses_gateway(&self) -> bool {
         true
     }
-    fn on_send(&self, _cx: &mut Cx, payload: &mut Val) -> bool {
-        self.apply(payload)
+    fn on_send(&self, cx: &mut Cx, payload: &mut Val) -> bool {
+        // With a time of your own, the client's timer does it (`idleAfter` in `src/client/tweaks.js`).
+        cx.cfg.plugins.custom_idle.minutes == 0.0 && self.apply(payload)
     }
 }
 

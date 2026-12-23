@@ -1,4 +1,4 @@
-//! JSON from services other than Discord, for the plugins that need one. Nothing from your account goes
+//! JSON and pictures from services other than Discord, for the plugins that need one. Nothing from your account goes
 //! along: no token, no key, no cookies, only what the plugin puts in the address.
 
 use crate::rest::{Body, Upstream, empty};
@@ -12,10 +12,13 @@ static TLS: LazyLock<Arc<rustls::ClientConfig>> = LazyLock::new(|| crate::app::u
 const MAX_BYTES: usize = 2 << 20;
 
 pub async fn get_json(host: &str, path: &str) -> Result<Value> {
+    Ok(serde_json::from_slice(&get(host, path).await?)?)
+}
+
+pub async fn get(host: &str, path: &str) -> Result<Vec<u8>> {
     let req: hyper::Request<Body> = hyper::Request::get(path)
         .header("host", host)
         .header("user-agent", "ashcord")
-        .header("accept", "application/json")
         .body(empty())?;
     let fetch = async {
         let resp = Upstream::new(host.into(), TLS.clone()).send(req).await?;
@@ -26,7 +29,7 @@ pub async fn get_json(host: &str, path: &str) -> Result<Value> {
         );
         let body = Limited::new(resp.into_body(), MAX_BYTES).collect().await;
         let body = body.map_err(|e| anyhow::anyhow!("reading {host}: {e}"))?;
-        Ok(serde_json::from_slice(&body.to_bytes())?)
+        Ok(body.to_bytes().to_vec())
     };
     tokio::time::timeout(Duration::from_secs(10), fetch)
         .await

@@ -33,7 +33,7 @@ fn random_name(len: usize) -> String {
         .collect()
 }
 
-pub fn anonymise(name: &str) -> String {
+pub fn anonymise(name: &str, o: &crate::config::AnonymiseFileNames) -> String {
     let (spoiler, rest) = match name.strip_prefix("SPOILER_") {
         Some(r) => ("SPOILER_", r),
         None => ("", name),
@@ -46,7 +46,15 @@ pub fn anonymise(name: &str) -> String {
             .filter(|&i| i > 0)
             .map_or("", |i| &rest[i..])
     };
-    format!("{spoiler}{}{ext}", random_name(7))
+    let fresh = match o.method.as_str() {
+        "consistent" => o.consistent_name.clone(),
+        "timestamp" => std::time::UNIX_EPOCH
+            .elapsed()
+            .map_or(0, |d| d.as_millis())
+            .to_string(),
+        _ => random_name(o.random_length.clamp(1, 100) as usize),
+    };
+    format!("{spoiler}{fresh}{ext}")
 }
 
 impl Plugin for AnonymiseFileNames {
@@ -54,7 +62,7 @@ impl Plugin for AnonymiseFileNames {
         Info {
             id: "anonymise_file_names",
             vencord: "AnonymiseFileNames",
-            about: "Files you upload get random names",
+            about: "Files you upload get other names",
         }
     }
     fn enabled(&self, cfg: &Config) -> bool {
@@ -63,7 +71,7 @@ impl Plugin for AnonymiseFileNames {
     fn wants_request(&self, method: &str, route: &str) -> bool {
         is_send(method, route) || is_upload(method, route)
     }
-    fn on_request(&self, _cx: &mut Cx, req: &mut Request) -> Option<u16> {
+    fn on_request(&self, cx: &mut Cx, req: &mut Request) -> Option<u16> {
         let upload = is_upload(&req.method, &req.route);
         if !upload && !is_send(&req.method, &req.route) {
             return None;
@@ -76,7 +84,7 @@ impl Plugin for AnonymiseFileNames {
                 continue;
             }
             if let Some(n) = a.str_at(&["filename"]) {
-                let fresh = anonymise(n);
+                let fresh = anonymise(n, &cx.cfg.plugins.anonymise_file_names);
                 a.set("filename", Val::Str(fresh));
                 req.body_changed = true;
             }
@@ -92,12 +100,15 @@ mod tests {
 
     #[test]
     fn keeps_extension_and_spoiler() {
-        let a = anonymise("my holiday photo.JPG");
+        let mut o = crate::config::AnonymiseFileNames::default();
+        let a = anonymise("my holiday photo.JPG", &o);
         assert!(a.ends_with(".JPG") && a.len() == 11, "{a}");
-        assert!(anonymise("SPOILER_x.png").starts_with("SPOILER_"));
-        assert!(anonymise("backup.tar.gz").ends_with(".tar.gz"));
-        assert_eq!(anonymise(".bashrc").len(), 7);
+        assert!(anonymise("SPOILER_x.png", &o).starts_with("SPOILER_"));
+        assert!(anonymise("backup.tar.gz", &o).ends_with(".tar.gz"));
+        assert_eq!(anonymise(".bashrc", &o).len(), 7);
         assert_ne!(random_name(7), random_name(7));
+        o.method = "consistent".into();
+        assert_eq!(anonymise("SPOILER_x.png", &o), "SPOILER_image.png");
         let mut w = World::new();
         let mut req = Request {
             method: "POST".into(),

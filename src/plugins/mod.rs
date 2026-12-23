@@ -11,7 +11,7 @@ mod better_sessions;
 mod clear_urls;
 mod custom_idle;
 mod custom_rpc;
-mod dearrow;
+pub mod dearrow;
 mod disable_call_idle;
 mod edit_users;
 mod experiments;
@@ -35,7 +35,7 @@ mod silent_message_toggle;
 mod silent_typing;
 mod spotify_share_commands;
 mod summaries;
-mod text_replace;
+pub mod text_replace;
 mod unindent;
 mod vc_narrator;
 
@@ -498,7 +498,7 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(message_logger::MessageLogger::default()),
         Box::new(dearrow::Dearrow::default()),
         Box::new(fake_nitro::FakeNitro),
-        Box::new(relationship_notifier::RelationshipNotifier),
+        Box::new(relationship_notifier::RelationshipNotifier::default()),
         Box::new(game_activity::GameActivityToggle),
         Box::new(unindent::Unindent),
         Box::new(clear_urls::ClearUrls::default()),

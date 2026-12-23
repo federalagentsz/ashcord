@@ -75,66 +75,66 @@ plugins! {
     voice_messages: Toggle,
     disable_call_idle: Toggle,
     better_sessions: Toggle,
-    anonymise_file_names: Toggle,
+    anonymise_file_names: AnonymiseFileNames,
     auto_dnd_while_playing: AutoDnd,
-    custom_idle: Toggle,
+    custom_idle: CustomIdle,
     custom_rpc: CustomRpc,
-    fake_profile_themes: Toggle,
+    fake_profile_themes: FakeProfileThemes,
     no_profile_themes: Toggle,
     i_love_spam: Toggle,
-    no_blocked_messages: Toggle,
-    no_reply_mention: Toggle,
+    no_blocked_messages: NoBlockedMessages,
+    no_reply_mention: NoReplyMention,
     one_ping_per_dm: OnePingPerDm,
     text_replace: TextReplace,
     custom_commands: CustomCommands,
     override_forum_defaults: OverrideForumDefaults,
     pin_dms: PinDms,
     summaries: Toggle,
-    platform_indicators: Toggle,
-    user_voice_show: Toggle,
-    show_timeout_duration: Toggle,
+    platform_indicators: PlatformIndicators,
+    user_voice_show: UserVoiceShow,
+    show_timeout_duration: ShowTimeoutDuration,
     show_me_your_name: ShowMeYourName,
     edit_users: EditUsers,
-    message_link_embeds: Toggle,
-    view_raw: Toggle,
+    message_link_embeds: MessageLinkEmbeds,
+    view_raw: ViewRaw,
     preview_message: Toggle,
-    server_info: Toggle,
-    vc_narrator: Toggle,
-    blur_nsfw: Toggle,
+    server_info: ServerInfo,
+    vc_narrator: VcNarrator,
+    blur_nsfw: BlurNsfw,
     reveal_all_spoilers: Toggle,
     image_link: Toggle,
     message_latency: MessageLatency,
     jump_to_top: Toggle,
-    call_timer: Toggle,
+    call_timer: CallTimer,
     media_links: Toggle,
-    view_icons: Toggle,
-    permissions_viewer: Toggle,
-    review_db: Toggle,
-    dearrow: Toggle,
+    view_icons: ViewIcons,
+    permissions_viewer: PermissionsViewer,
+    review_db: ReviewDb,
+    dearrow: Dearrow,
     music_rich_presence: Music,
     typing_indicator: TypingIndicator,
-    typing_tweaks: Toggle,
+    typing_tweaks: TypingTweaks,
     no_typing_animation: Toggle,
     character_counter: Toggle,
     ctrl_enter_send: Toggle,
     gif_paste: Toggle,
     no_masked_url_paste: Toggle,
     better_upload_button: Toggle,
-    quick_reply: Toggle,
-    message_click_actions: Toggle,
+    quick_reply: QuickReply,
+    message_click_actions: MessageClickActions,
     quick_mention: Toggle,
     hide_media: Toggle,
     role_color_everywhere: RoleColorEverywhere,
     irc_colors: IrcColors,
-    mention_avatars: Toggle,
+    mention_avatars: MentionAvatars,
     force_owner_crown: Toggle,
     reply_timestamp: Toggle,
     image_zoom: ImageZoom,
-    picture_in_picture: Toggle,
+    picture_in_picture: PictureInPicture,
     unlocked_avatar_zoom: Toggle,
     always_animate: Toggle,
     bigger_stream_preview: Toggle,
-    no_mosaic: Toggle,
+    no_mosaic: NoMosaic,
     copy_file_contents: Toggle,
     better_folders: BetterFolders,
     plain_folder_icon: Toggle,
@@ -156,7 +156,7 @@ plugins! {
     voice_chat_double_click: Toggle,
     volume_booster: VolumeBooster,
     notification_volume: NotificationVolume,
-    secret_ring_tone_enabler: Toggle,
+    secret_ring_tone_enabler: SecretRing,
     dont_round_my_timestamps: Toggle,
     streamer_mode_on_stream: Toggle,
     color_sighted: Toggle,
@@ -186,25 +186,69 @@ with_options! {
         /// Also for the channel you have open.
         current_channel: bool = true,
         muted_channels: bool = false,
+        /// The three moving dots.
+        dots: bool = true,
+        ignored_users: bool = false,
+        blocked_users: bool = false,
     }
     RoleColorEverywhere {
         /// Tint the text of messages too.
         messages: bool = false,
+        /// How strong that tint is, in percent.
+        message_saturation: u32 = 40,
+        /// In mentions, also while you write one.
+        chat_mentions: bool = true,
+        /// The names of roles in the member list.
+        member_list: bool = true,
+        voice_users: bool = true,
+        /// The list of who reacted.
+        reactors: bool = true,
     }
     IrcColors {
         member_list: bool = true,
         /// Only colour people without a role colour.
         keep_role_colors: bool = false,
+        /// Only in DMs, not in servers.
+        only_in_dms: bool = false,
+        /// In percent.
+        lightness: u32 = 70,
+        /// In percent.
+        saturation: u32 = 90,
+        /// Any text; another one gives everybody another colour.
+        seed: String = String::new(),
     }
     ImageZoom {
         /// How many times bigger.
         zoom: f64 = 2.0,
         /// Of the magnifying glass, in pixels.
         size: u32 = 250,
+        /// How much one step of the wheel changes.
+        zoom_speed: f64 = 0.5,
+        /// Scrolling up zooms in.
+        invert_scroll: bool = true,
+        /// Remember the zoom and size you scrolled to.
+        save_values: bool = true,
+        /// Sharp pixels instead of smooth ones.
+        nearest_neighbour: bool = false,
+        /// A square glass instead of a round one.
+        square: bool = false,
     }
     BetterFolders {
         /// Opening a folder closes the others.
         close_others: bool = false,
+        /// Show open folders in a column of their own.
+        sidebar: bool = true,
+        sidebar_anim: bool = true,
+        /// Going to a server outside folders closes all of them.
+        close_all_folders: bool = false,
+        /// So does the home button.
+        close_all_home_button: bool = false,
+        /// Going to a server closes the folder it's in.
+        close_server_folder: bool = false,
+        /// Going to a server opens the folder it's in.
+        force_open: bool = false,
+        /// The folder's icon above its servers in the column: `always`, `more_than_one` (open) or `never`.
+        show_folder_icon: String = "always".into(),
     }
     ServerListIndicators {
         /// `friends`, `servers` or `both`.
@@ -224,6 +268,10 @@ with_options! {
     }
     SuperReactionTweaks {
         limit: u32 = 20,
+        /// Show all of them.
+        unlimited: bool = false,
+        /// The reaction picker starts with super reactions (needs Nitro).
+        by_default: bool = false,
     }
     AlwaysTrust {
         links: bool = true,
@@ -237,6 +285,163 @@ with_options! {
         /// 0 to 100.
         volume: u32 = 100,
     }
+    QuickReply {
+        /// Whether the reply pings: `follow` (as no_reply_mention says), `on` or `off`.
+        mention: String = "follow".into(),
+        /// Pass over messages of people you blocked or ignore.
+        skip_blocked: bool = true,
+    }
+    MessageClickActions {
+        edit: bool = true,
+        reply: bool = true,
+        /// Only with Shift or Ctrl held.
+        require_modifier: bool = false,
+    }
+    NoReplyMention {
+        /// User and role IDs with a rule of their own.
+        users: Vec<String> = Vec::new(),
+        roles: Vec<String> = Vec::new(),
+        /// True: only those are pinged. False: everyone but those.
+        ping_listed: bool = true,
+        /// Holding Shift turns the ping around, instead of only turning it off.
+        inverse_shift: bool = true,
+    }
+    AnonymiseFileNames {
+        /// `random`, `consistent` (always the same name) or `timestamp`.
+        method: String = "random".into(),
+        random_length: u32 = 7,
+        consistent_name: String = "image".into(),
+    }
+    ShowTimeoutDuration {
+        /// `inline` or `tooltip` (only when the mouse is over the icon).
+        style: String = "inline".into(),
+    }
+    BlurNsfw {
+        /// In pixels.
+        amount: u32 = 10,
+        /// IDs of channels or categories.
+        ignored_channels: Vec<String> = Vec::new(),
+    }
+    NoBlockedMessages {
+        /// New messages never reach the client.
+        drop_new: bool = true,
+        /// Also for people you ignore.
+        ignored_users: bool = true,
+    }
+    ViewRaw {
+        /// Which click on the button opens the window, `left` or `right`. The other one copies.
+        click_method: String = "left".into(),
+        message_menu: bool = true,
+        /// In alphabetical order.
+        sort_keys: bool = true,
+        /// Leave out your email address, phone number and the like.
+        strip_private: bool = true,
+    }
+    PictureInPicture {
+        loop_video: bool = true,
+    }
+    NoMosaic {
+        /// Videos stay in the message instead of opening big.
+        inline_video: bool = true,
+    }
+    PlatformIndicators {
+        /// The member list and your DMs.
+        list: bool = true,
+        profile: bool = true,
+        messages: bool = true,
+        /// The phone shape next to the picture also when idle or on Do Not Disturb.
+        color_mobile: bool = true,
+    }
+    UserVoiceShow {
+        member_list: bool = true,
+        profile: bool = true,
+        messages: bool = true,
+    }
+    MentionAvatars {
+        /// The @ before the name.
+        show_at: bool = true,
+    }
+    ReviewDb {
+        hide_timestamps: bool = false,
+        /// Reviews by people you blocked.
+        hide_blocked: bool = true,
+        /// A reminder to be kind above the reviews.
+        show_warning: bool = true,
+    }
+    PermissionsViewer {
+        /// Which role comes first: `highest` or `lowest`.
+        sort: String = "highest".into(),
+    }
+    ViewIcons {
+        /// Of pictures that don't move: `png`, `webp` or `jpg`.
+        format: String = "png".into(),
+        size: u32 = 4096,
+        /// Click the picture in a full profile to open it.
+        click_avatar: bool = true,
+    }
+    FakeProfileThemes {
+        /// Someone with both real and fake colours shows the real ones.
+        nitro_first: bool = true,
+    }
+    ServerInfo {
+        /// The member count above the member list.
+        member_list: bool = true,
+        /// And in the tooltip of servers.
+        tooltip: bool = true,
+        /// With how many people are in voice.
+        voice_activity: bool = true,
+    }
+    TypingTweaks {
+        avatars: bool = true,
+        role_colors: bool = true,
+        /// "A, B, and 3 others are typing".
+        alternative_formatting: bool = true,
+    }
+    CallTimer {
+        /// `stopwatch` (01:02:03) or `human` (1h 2m 3s).
+        format: String = "stopwatch".into(),
+    }
+    VcNarrator {
+        /// The name of one of your system's voices; empty for the usual one.
+        voice: String = String::new(),
+        /// 1 = normal speed.
+        rate: f64 = 1.0,
+        /// 0 to 1.
+        volume: f64 = 1.0,
+        /// Your name instead of "You".
+        say_own_name: bool = false,
+        /// Leave out letters that aren't Latin.
+        latin_only: bool = false,
+        /// What to say; empty for nothing.
+        join_message: String = "{{USER}} joined".into(),
+        leave_message: String = "{{USER}} left".into(),
+        move_message: String = "{{USER}} moved to {{CHANNEL}}".into(),
+        /// These four are about you alone.
+        mute_message: String = "{{USER}} muted".into(),
+        unmute_message: String = "{{USER}} unmuted".into(),
+        deafen_message: String = "{{USER}} deafened".into(),
+        undeafen_message: String = "{{USER}} undeafened".into(),
+    }
+    SecretRing {
+        /// Only "Snow Halation".
+        only_snow: bool = false,
+    }
+    CustomIdle {
+        /// Until you go idle; 0 for never.
+        minutes: f64 = 0.0,
+        /// Stay idle after you come back, until you choose another status.
+        remain_in_idle: bool = false,
+    }
+    MessageLinkEmbeds {
+        /// `blacklist` (not those) or `whitelist` (only those).
+        list_mode: String = "blacklist".into(),
+        /// IDs of servers, channels or users.
+        list: Vec<String> = Vec::new(),
+    }
+    Dearrow {
+        /// `everything`, `titles` or `thumbnails`.
+        replace: String = "everything".into(),
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -245,6 +450,12 @@ pub struct MessageLatency {
     pub enabled: bool,
     /// Mark messages that took at least this long.
     pub seconds: u32,
+    /// Down to the millisecond.
+    pub show_millis: bool,
+    /// Not on your own messages.
+    pub ignore_self: bool,
+    /// Tell late messages from old Android apps, which send wrong times.
+    pub detect_old_android: bool,
 }
 
 impl Default for MessageLatency {
@@ -252,6 +463,9 @@ impl Default for MessageLatency {
         MessageLatency {
             enabled: false,
             seconds: 2,
+            show_millis: false,
+            ignore_self: true,
+            detect_old_android: true,
         }
     }
 }
@@ -306,6 +520,12 @@ pub struct ShowMeYourName {
     pub enabled: bool,
     /// "user-nick", "nick-user" or "user" (username only).
     pub mode: String,
+    /// Nicknames you gave friends: "dms", "always" (before server nicknames) or "fallback" (after them).
+    pub friend_nicknames: String,
+    /// Display names in place of usernames.
+    pub display_names: bool,
+    /// Also above replies.
+    pub in_replies: bool,
 }
 
 impl Default for ShowMeYourName {
@@ -313,6 +533,9 @@ impl Default for ShowMeYourName {
         ShowMeYourName {
             enabled: false,
             mode: "user-nick".into(),
+            friend_nicknames: "dms".into(),
+            display_names: false,
+            in_replies: false,
         }
     }
 }
@@ -371,12 +594,27 @@ pub struct RpcButton {
     pub url: String,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OnePingPerDm {
     pub enabled: bool,
     /// Still ping for messages that @mention you.
     pub allow_mentions: bool,
+    /// Still ping for @everyone and @here in groups.
+    pub allow_everyone: bool,
+    /// "both", "user" (DMs with one person) or "group".
+    pub channels: String,
+}
+
+impl Default for OnePingPerDm {
+    fn default() -> Self {
+        OnePingPerDm {
+            enabled: false,
+            allow_mentions: false,
+            allow_everyone: false,
+            channels: "both".into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -520,6 +758,8 @@ pub struct GameActivityToggle {
     pub enabled: bool,
     /// The state of the button next to your name: on = your game is hidden.
     pub active: bool,
+    /// Right-click hides only your music (Spotify and the like).
+    pub hide_listening: bool,
 }
 
 impl Default for GameActivityToggle {
@@ -527,6 +767,7 @@ impl Default for GameActivityToggle {
         GameActivityToggle {
             enabled: false,
             active: true,
+            hide_listening: false,
         }
     }
 }
@@ -616,6 +857,18 @@ pub struct FakeNitro {
     pub emoji_size: u32,
     /// Send `[name](link)` instead of the bare link.
     pub hyperlinks: bool,
+    pub emojis: bool,
+    pub stickers: bool,
+    /// Sticker size in pixels.
+    pub sticker_size: u32,
+    /// The text of those links. `{{NAME}}` is the emoji's or sticker's name.
+    pub hyperlink_text: String,
+    /// Show such links in messages (by you and others) as real emoji...
+    pub transform_emojis: bool,
+    /// ...and stickers...
+    pub transform_stickers: bool,
+    /// ...also when there's other text around them.
+    pub transform_compound: bool,
 }
 
 impl Default for FakeNitro {
@@ -625,6 +878,13 @@ impl Default for FakeNitro {
             unlock_pickers: true,
             emoji_size: 48,
             hyperlinks: true,
+            emojis: true,
+            stickers: true,
+            sticker_size: 160,
+            hyperlink_text: "{{NAME}}".into(),
+            transform_emojis: true,
+            transform_stickers: true,
+            transform_compound: false,
         }
     }
 }
@@ -637,6 +897,8 @@ pub struct RelationshipNotifier {
     pub friend_requests: bool,
     pub servers: bool,
     pub groups: bool,
+    /// Also tell what happened while Discord was closed.
+    pub offline_removals: bool,
 }
 
 impl Default for RelationshipNotifier {
@@ -647,6 +909,7 @@ impl Default for RelationshipNotifier {
             friend_requests: true,
             servers: true,
             groups: true,
+            offline_removals: true,
         }
     }
 }

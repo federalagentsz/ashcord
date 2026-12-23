@@ -58,7 +58,20 @@ fn embed(a: &Account, link: &str, m: &Val) -> Val {
     Val::from_json(e)
 }
 
-fn add_previews(a: &Account, msg: &mut Val) -> bool {
+/// Whether messages of this server, channel or user may be shown as a preview.
+fn wanted(o: &crate::config::MessageLinkEmbeds, a: &Account, m: &Val) -> bool {
+    let channel = m.id_at(&["channel_id"]);
+    let server = channel.and_then(|c| a.channel_guild.get(&c).copied());
+    let ids = [server, channel, m.id_at(&["author", "id"])];
+    let there = ids
+        .into_iter()
+        .flatten()
+        .any(|id| o.list.contains(&id.to_string()));
+    there == (o.list_mode == "whitelist")
+}
+
+fn add_previews(cx: &Cx, msg: &mut Val) -> bool {
+    let (a, o) = (&cx.account, &cx.cfg.plugins.message_link_embeds);
     let flags = msg.get("flags").and_then(Val::as_i64).unwrap_or(0);
     let Some(text) = msg
         .str_at(&["content"])
@@ -74,7 +87,11 @@ fn add_previews(a: &Account, msg: &mut Val) -> bool {
             continue;
         }
         done.push(id);
-        new.extend(a.seen(id).map(|m| embed(a, &c[0], m)));
+        new.extend(
+            a.seen(id)
+                .filter(|m| wanted(o, a, m))
+                .map(|m| embed(a, &c[0], m)),
+        );
     }
     if new.is_empty() {
         return false;
@@ -110,7 +127,7 @@ impl Plugin for MessageLinkEmbeds {
         if matches!(d.event(), Some("MESSAGE_CREATE" | "MESSAGE_UPDATE"))
             && let Some(m) = d.data()
         {
-            d.changed |= add_previews(cx.account, m);
+            d.changed |= add_previews(cx, m);
         }
     }
     fn wants_response(&self, method: &str, route: &str) -> bool {
@@ -123,7 +140,7 @@ impl Plugin for MessageLinkEmbeds {
         let list = body.as_list_mut().map(|l| l.iter_mut());
         list.into_iter()
             .flatten()
-            .fold(false, |any, m| add_previews(cx.account, m) | any)
+            .fold(false, |any, m| add_previews(cx, m) | any)
     }
 }
 

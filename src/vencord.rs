@@ -60,9 +60,7 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     {
         p.auto_dnd_while_playing.status = s;
     }
-    // Ashcord can only turn auto-idle off, so it's copied only when it was off in Vencord.
-    p.custom_idle.enabled =
-        on("CustomIdle") && opt("CustomIdle", "idleTimeout").and_then(|v| v.as_f64()) == Some(0.0);
+    p.custom_idle.enabled = on("CustomIdle");
     p.fake_profile_themes.enabled = on("FakeProfileThemes");
     p.no_profile_themes.enabled = on("NoProfileThemes");
     p.i_love_spam.enabled = on("iLoveSpam");
@@ -314,6 +312,12 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
             ["friends", "servers", "friends", "both"][n as usize % 4].into();
     }
 
+    for (ours, name, theirs) in OPTIONS {
+        if let Some(v) = opt(name, theirs) {
+            set_option(p, ours, v);
+        }
+    }
+
     if text("NoServerEmojis", "shownEmojis").as_deref() == Some("currentServer") {
         p.no_server_emojis.mode = "current".into();
     }
@@ -509,6 +513,384 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Options that mean the same in both: our `plugin.option`, Vencord's plugin and its option.
+const OPTIONS: &[(&str, &str, &str)] = &[
+    (
+        "anonymise_file_names.method",
+        "AnonymiseFileNames",
+        "method",
+    ),
+    (
+        "anonymise_file_names.random_length",
+        "AnonymiseFileNames",
+        "randomisedLength",
+    ),
+    (
+        "anonymise_file_names.consistent_name",
+        "AnonymiseFileNames",
+        "consistent",
+    ),
+    ("better_folders.sidebar", "BetterFolders", "sidebar"),
+    (
+        "better_folders.sidebar_anim",
+        "BetterFolders",
+        "sidebarAnim",
+    ),
+    (
+        "better_folders.close_all_folders",
+        "BetterFolders",
+        "closeAllFolders",
+    ),
+    (
+        "better_folders.close_all_home_button",
+        "BetterFolders",
+        "closeAllHomeButton",
+    ),
+    (
+        "better_folders.close_server_folder",
+        "BetterFolders",
+        "closeServerFolder",
+    ),
+    ("better_folders.force_open", "BetterFolders", "forceOpen"),
+    (
+        "better_folders.show_folder_icon",
+        "BetterFolders",
+        "showFolderIcon",
+    ),
+    ("blur_nsfw.amount", "BlurNSFW", "blurAmount"),
+    ("blur_nsfw.ignored_channels", "BlurNSFW", "ignoredChannels"),
+    ("call_timer.format", "CallTimer", "format"),
+    ("custom_idle.minutes", "CustomIdle", "idleTimeout"),
+    ("custom_idle.remain_in_idle", "CustomIdle", "remainInIdle"),
+    ("dearrow.replace", "Dearrow", "replaceElements"),
+    ("fake_nitro.emojis", "FakeNitro", "enableEmojiBypass"),
+    ("fake_nitro.stickers", "FakeNitro", "enableStickerBypass"),
+    ("fake_nitro.sticker_size", "FakeNitro", "stickerSize"),
+    ("fake_nitro.hyperlink_text", "FakeNitro", "hyperLinkText"),
+    (
+        "fake_nitro.transform_emojis",
+        "FakeNitro",
+        "transformEmojis",
+    ),
+    (
+        "fake_nitro.transform_stickers",
+        "FakeNitro",
+        "transformStickers",
+    ),
+    (
+        "fake_nitro.transform_compound",
+        "FakeNitro",
+        "transformCompoundSentence",
+    ),
+    (
+        "fake_profile_themes.nitro_first",
+        "FakeProfileThemes",
+        "nitroFirst",
+    ),
+    ("image_zoom.zoom_speed", "ImageZoom", "zoomSpeed"),
+    ("image_zoom.invert_scroll", "ImageZoom", "invertScroll"),
+    ("image_zoom.save_values", "ImageZoom", "saveZoomValues"),
+    (
+        "image_zoom.nearest_neighbour",
+        "ImageZoom",
+        "nearestNeighbour",
+    ),
+    ("image_zoom.square", "ImageZoom", "square"),
+    ("irc_colors.only_in_dms", "IrcColors", "applyColorOnlyInDms"),
+    ("irc_colors.lightness", "IrcColors", "lightness"),
+    ("irc_colors.saturation", "IrcColors", "saturation"),
+    ("irc_colors.seed", "IrcColors", "seed"),
+    ("mention_avatars.show_at", "MentionAvatars", "showAtSymbol"),
+    (
+        "message_click_actions.edit",
+        "MessageClickActions",
+        "enableDoubleClickToEdit",
+    ),
+    (
+        "message_click_actions.reply",
+        "MessageClickActions",
+        "enableDoubleClickToReply",
+    ),
+    (
+        "message_click_actions.require_modifier",
+        "MessageClickActions",
+        "requireModifier",
+    ),
+    (
+        "message_latency.show_millis",
+        "MessageLatency",
+        "showMillis",
+    ),
+    (
+        "message_latency.ignore_self",
+        "MessageLatency",
+        "ignoreSelf",
+    ),
+    (
+        "message_latency.detect_old_android",
+        "MessageLatency",
+        "detectDiscordKotlin",
+    ),
+    (
+        "message_link_embeds.list_mode",
+        "MessageLinkEmbeds",
+        "listMode",
+    ),
+    ("message_link_embeds.list", "MessageLinkEmbeds", "idList"),
+    (
+        "no_blocked_messages.drop_new",
+        "NoBlockedMessages",
+        "ignoreMessages",
+    ),
+    (
+        "no_blocked_messages.ignored_users",
+        "NoBlockedMessages",
+        "applyToIgnoredUsers",
+    ),
+    ("no_mosaic.inline_video", "NoMosaic", "inlineVideo"),
+    ("no_reply_mention.users", "NoReplyMention", "userList"),
+    ("no_reply_mention.roles", "NoReplyMention", "roleList"),
+    (
+        "no_reply_mention.ping_listed",
+        "NoReplyMention",
+        "shouldPingListed",
+    ),
+    (
+        "no_reply_mention.inverse_shift",
+        "NoReplyMention",
+        "inverseShiftReply",
+    ),
+    (
+        "one_ping_per_dm.allow_everyone",
+        "OnePingPerDM",
+        "allowEveryone",
+    ),
+    (
+        "one_ping_per_dm.channels",
+        "OnePingPerDM",
+        "channelToAffect",
+    ),
+    (
+        "permissions_viewer.sort",
+        "PermissionsViewer",
+        "permissionsSortOrder",
+    ),
+    ("picture_in_picture.loop_video", "PictureInPicture", "loop"),
+    ("platform_indicators.list", "PlatformIndicators", "list"),
+    (
+        "platform_indicators.profile",
+        "PlatformIndicators",
+        "badges",
+    ),
+    (
+        "platform_indicators.messages",
+        "PlatformIndicators",
+        "messages",
+    ),
+    (
+        "platform_indicators.color_mobile",
+        "PlatformIndicators",
+        "colorMobileIndicator",
+    ),
+    ("quick_reply.mention", "QuickReply", "shouldMention"),
+    (
+        "quick_reply.skip_blocked",
+        "QuickReply",
+        "ignoreBlockedAndIgnored",
+    ),
+    (
+        "relationship_notifier.offline_removals",
+        "RelationshipNotifier",
+        "offlineRemovals",
+    ),
+    ("review_db.hide_timestamps", "ReviewDB", "hideTimestamps"),
+    ("review_db.hide_blocked", "ReviewDB", "hideBlockedUsers"),
+    ("review_db.show_warning", "ReviewDB", "showWarning"),
+    (
+        "role_color_everywhere.chat_mentions",
+        "RoleColorEverywhere",
+        "chatMentions",
+    ),
+    (
+        "role_color_everywhere.member_list",
+        "RoleColorEverywhere",
+        "memberList",
+    ),
+    (
+        "role_color_everywhere.voice_users",
+        "RoleColorEverywhere",
+        "voiceUsers",
+    ),
+    (
+        "role_color_everywhere.reactors",
+        "RoleColorEverywhere",
+        "reactorsList",
+    ),
+    (
+        "role_color_everywhere.message_saturation",
+        "RoleColorEverywhere",
+        "messageSaturation",
+    ),
+    (
+        "secret_ring_tone_enabler.only_snow",
+        "SecretRingToneEnabler",
+        "onlySnow",
+    ),
+    ("server_info.member_list", "MemberCount", "memberList"),
+    ("server_info.tooltip", "MemberCount", "toolTip"),
+    ("server_info.voice_activity", "MemberCount", "voiceActivity"),
+    (
+        "show_me_your_name.friend_nicknames",
+        "ShowMeYourName",
+        "friendNicknames",
+    ),
+    (
+        "show_me_your_name.display_names",
+        "ShowMeYourName",
+        "displayNames",
+    ),
+    (
+        "show_me_your_name.in_replies",
+        "ShowMeYourName",
+        "inReplies",
+    ),
+    (
+        "show_timeout_duration.style",
+        "ShowTimeoutDuration",
+        "displayStyle",
+    ),
+    (
+        "super_reaction_tweaks.unlimited",
+        "SuperReactionTweaks",
+        "unlimitedSuperReactionPlaying",
+    ),
+    (
+        "super_reaction_tweaks.by_default",
+        "SuperReactionTweaks",
+        "superReactByDefault",
+    ),
+    (
+        "typing_indicator.ignored_users",
+        "TypingIndicator",
+        "includeIgnoredUsers",
+    ),
+    (
+        "typing_indicator.blocked_users",
+        "TypingIndicator",
+        "includeBlockedUsers",
+    ),
+    ("typing_tweaks.avatars", "TypingTweaks", "showAvatars"),
+    (
+        "typing_tweaks.role_colors",
+        "TypingTweaks",
+        "showRoleColors",
+    ),
+    (
+        "typing_tweaks.alternative_formatting",
+        "TypingTweaks",
+        "alternativeFormatting",
+    ),
+    (
+        "user_voice_show.member_list",
+        "UserVoiceShow",
+        "showInMemberList",
+    ),
+    (
+        "user_voice_show.profile",
+        "UserVoiceShow",
+        "showInUserProfileModal",
+    ),
+    (
+        "user_voice_show.messages",
+        "UserVoiceShow",
+        "showInMessages",
+    ),
+    ("vc_narrator.rate", "VcNarrator", "rate"),
+    ("vc_narrator.volume", "VcNarrator", "volume"),
+    ("vc_narrator.say_own_name", "VcNarrator", "sayOwnName"),
+    ("vc_narrator.latin_only", "VcNarrator", "latinOnly"),
+    ("vc_narrator.join_message", "VcNarrator", "joinMessage"),
+    ("vc_narrator.leave_message", "VcNarrator", "leaveMessage"),
+    ("vc_narrator.move_message", "VcNarrator", "moveMessage"),
+    ("vc_narrator.mute_message", "VcNarrator", "muteMessage"),
+    ("vc_narrator.unmute_message", "VcNarrator", "unmuteMessage"),
+    ("vc_narrator.deafen_message", "VcNarrator", "deafenMessage"),
+    (
+        "vc_narrator.undeafen_message",
+        "VcNarrator",
+        "undeafenMessage",
+    ),
+    ("view_icons.format", "ViewIcons", "format"),
+    ("view_icons.size", "ViewIcons", "imgSize"),
+    ("view_raw.click_method", "ViewRaw", "clickMethod"),
+    ("view_raw.message_menu", "ViewRaw", "messageContextMenu"),
+    ("view_raw.sort_keys", "ViewRaw", "sortKeys"),
+    ("view_raw.strip_private", "ViewRaw", "stripSensitiveData"),
+];
+
+/// Vencord's name for a choice → ours, where they differ.
+const CHOICES: &[(&str, &[(&str, &str)])] = &[
+    (
+        "anonymise_file_names.method",
+        &[("0", "random"), ("1", "consistent"), ("2", "timestamp")],
+    ),
+    (
+        "better_folders.show_folder_icon",
+        &[("0", "never"), ("1", "always"), ("2", "more_than_one")],
+    ),
+    (
+        "dearrow.replace",
+        &[("0", "everything"), ("1", "titles"), ("2", "thumbnails")],
+    ),
+    (
+        "one_ping_per_dm.channels",
+        &[
+            ("both_dms", "both"),
+            ("user_dm", "user"),
+            ("group_dm", "group"),
+        ],
+    ),
+    (
+        "permissions_viewer.sort",
+        &[("0", "highest"), ("1", "lowest")],
+    ),
+    (
+        "quick_reply.mention",
+        &[("0", "off"), ("1", "on"), ("2", "follow")],
+    ),
+    ("show_timeout_duration.style", &[("ssalggnikool", "inline")]),
+    (
+        "view_raw.click_method",
+        &[("Left", "left"), ("Right", "right")],
+    ),
+];
+
+/// Set one option from Vencord's value. One that doesn't fit is left as it was.
+fn set_option(p: &mut crate::config::Plugins, ours: &str, v: Value) {
+    let plain = v.as_str().map_or_else(|| v.to_string(), str::to_string);
+    let choice = CHOICES.iter().find(|c| c.0 == ours);
+    let choice = choice.and_then(|c| c.1.iter().find(|(theirs, _)| *theirs == plain));
+    let (plugin, option) = ours.split_once('.').unwrap();
+    let Ok(mut all) = serde_json::to_value(&*p) else {
+        return;
+    };
+    let slot = &mut all[plugin][option];
+    let words = || plain.split(|c: char| c == ',' || c.is_whitespace());
+    *slot = match (&*slot, choice) {
+        (_, Some((_, ours))) => (*ours).into(),
+        // Lists of IDs are one text there.
+        (Value::Array(_), _) => words().filter(|w| !w.is_empty()).collect::<Vec<_>>().into(),
+        (Value::Number(n), _) if !n.is_f64() => match plain.parse::<f64>() {
+            Ok(n) => (n as u64).into(),
+            Err(_) => return,
+        },
+        _ => v,
+    };
+    if let Ok(changed) = serde_json::from_value(all) {
+        *p = changed;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -525,7 +907,8 @@ mod tests {
             "PinDMs":{"enabled":true,"userBasedCategoryList":{"1":[{"id":"a","name":"x","color":1752220,"channels":["20","21"]}]}},
             "EditUsers":{"enabled":true,"users":{"2":{"username":"Dentist"},"3":{"username":""}}},
             "ShowMeYourName":{"enabled":true,"mode":"nick"},
-            "VoiceDownload":{"enabled":true},
+            "VoiceDownload":{"enabled":true},"ViewIcons":{"enabled":true,"imgSize":"1024"},
+            "NoReplyMention":{"enabled":true,"userList":"5, 6"},"QuickReply":{"enabled":true,"shouldMention":0},
             "MusicRichPresence":{"enabled":true,"scrobblerBackend":"listenbrainz","username":"me","apiKey":"k3y-of-mine"},
             "BetterFolders":{"enabled":true,"closeOthers":true},"ImageZoom":{"enabled":true,"zoom":2.5,"size":300},
             "ServerListIndicators":{"enabled":true,"mode":3},"NoServerEmojis":{"enabled":true,"shownEmojis":"currentServer"},
@@ -552,10 +935,17 @@ mod tests {
             "the button, not silent messages"
         );
         assert_eq!(c.plugins.message_logger.delete_style, "overlay");
-        assert!(
-            !c.plugins.custom_idle.enabled,
-            "a 10-minute timeout isn't 'never idle'"
-        );
+        assert!(c.plugins.custom_idle.enabled && c.plugins.custom_idle.minutes == 10.0);
+        let first = &c.plugins;
+        assert_eq!(first.view_icons.size, 1024);
+        assert_eq!(first.no_reply_mention.users, ["5", "6"]);
+        assert_eq!(first.quick_reply.mention, "off");
+        // Every pair names an option that exists.
+        let all = serde_json::to_value(first).unwrap();
+        for (ours, ..) in OPTIONS {
+            let (plugin, option) = ours.split_once('.').unwrap();
+            assert!(all[plugin].get(option).is_some(), "{ours}");
+        }
         assert_eq!(c.plugins.override_forum_defaults.layout, "gallery");
         let pins = &c.plugins.pin_dms.categories["1"][0];
         assert_eq!(pins.channels, ["20", "21"]);

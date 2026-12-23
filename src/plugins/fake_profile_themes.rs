@@ -54,7 +54,7 @@ impl Plugin for FakeProfileThemes {
     fn wants_response(&self, method: &str, route: &str) -> bool {
         profile_route_user(method, route).is_some()
     }
-    fn on_response(&self, _cx: &mut Cx, method: &str, route: &str, body: &mut Val) -> bool {
+    fn on_response(&self, cx: &mut Cx, method: &str, route: &str, body: &mut Val) -> bool {
         if profile_route_user(method, route).is_none() {
             return false;
         }
@@ -63,6 +63,7 @@ impl Plugin for FakeProfileThemes {
         };
         if p.get("theme_colors")
             .is_some_and(|t| !t.as_list().is_empty())
+            && cx.cfg.plugins.fake_profile_themes.nitro_first
         {
             return false;
         }
