@@ -502,8 +502,8 @@ pub fn import(path: &Path, cfg: &mut Config) -> Result<Vec<String>> {
     Ok(ids
         .iter()
         .filter_map(|id| {
-            let now = cfg.plugin_enabled(id)?;
-            (before.plugin_enabled(id) != Some(now))
+            let now = cfg.plugins.enabled(id)?;
+            (before.plugins.enabled(id) != Some(now))
                 .then(|| format!("{id}: {}", if now { "on" } else { "off" }))
         })
         .collect())

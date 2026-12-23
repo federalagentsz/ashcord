@@ -14,6 +14,7 @@ mod etf;
 mod gateway;
 mod launch;
 mod notify;
+mod patches;
 mod plugins;
 mod proxy;
 mod rest;
@@ -414,7 +415,8 @@ fn setup(paths: &Paths) -> Result<()> {
 fn switch(paths: &Paths, name: &str, to: Option<bool>) -> Result<()> {
     let mut cfg = Config::load_or_init(&paths.config)?;
     let now = cfg
-        .plugin_enabled(name)
+        .plugins
+        .enabled(name)
         .with_context(|| format!("no plugin named {name} (see `ashcord plugins`)"))?;
     let on = to.unwrap_or(!now);
     cfg.switch_plugin(name, on)?;

@@ -124,14 +124,18 @@ pub async fn run(paths: Paths) -> Result<()> {
             .find(|s| s.starts_with("/assets/web.") && s.contains("?ashcord="))
             .context("Discord's page has no main bundle")?;
         let js = get(&addr, only_ca.clone(), bundle).await?;
-        if !js.contains("window.ashcord") {
+        if !js.contains("window.ashcord?.ready(") {
             bail!("Discord changed its code, so Ashcord's buttons and menus won't show");
         }
-        anyhow::Ok(())
+        anyhow::Ok(crate::client::PATCHES.misfits(&js).join(", "))
     };
     match tokio::time::timeout(Duration::from_secs(60), code).await {
-        Ok(Ok(())) => {
+        Ok(Ok(misfits)) if misfits.is_empty() => {
             println!("✓ client code: Ashcord's buttons and menus fit this version of Discord")
+        }
+        Ok(Ok(misfits)) => {
+            failed += 1;
+            println!("✗ client code: these plugins don't fit this version of Discord: {misfits}")
         }
         Ok(Err(e)) => {
             failed += 1;

@@ -144,7 +144,7 @@ async fn forward(
     let method = parts.method.as_str().to_string();
     let route = route_of(parts.uri.path());
 
-    let ours = client::active(&app.cfg());
+    let ours = app.cfg().ui;
     if ours && let Some(what) = parts.uri.path().strip_prefix("/ashcord/") {
         // Browsers put this on every request; no other site may read or change your settings.
         let own = parts
@@ -175,6 +175,11 @@ async fn forward(
                 *r.status_mut() = status;
                 Ok(r)
             }
+            // Discord's code didn't run with our changes. The script reloads the page after this.
+            ("PUT", "misfit") if own => {
+                client::misfit("Discord's code didn't run with our changes");
+                Ok(Response::new(empty()))
+            }
             _ => {
                 let mut r = Response::new(empty());
                 *r.status_mut() = StatusCode::NOT_FOUND;
@@ -183,7 +188,8 @@ async fn forward(
         };
     }
     let is_get = parts.method == hyper::Method::GET;
-    let is_bundle = is_get && ours && client::is_bundle(parts.uri.path(), parts.uri.query());
+    let ours = client::draws(&app.cfg());
+    let is_code = is_get && client::is_code(parts.uri.path(), parts.uri.query());
     let is_page = is_get
         && ours
         && parts
@@ -191,7 +197,7 @@ async fn forward(
             .get(header::ACCEPT)
             .and_then(|v| v.to_str().ok())
             .is_some_and(|v| v.contains("text/html"));
-    if is_bundle || is_page {
+    if is_code || is_page {
         // Otherwise Discord could answer "same as the copy you have", which may be without our changes.
         parts.headers.remove(header::IF_NONE_MATCH);
         parts.headers.remove(header::IF_MODIFIED_SINCE);
@@ -239,29 +245,32 @@ async fn forward(
     let pq = parts
         .uri
         .path_and_query()
-        .map(|p| if is_bundle { p.path() } else { p.as_str() }.to_string())
+        .map(|p| if is_code { p.path() } else { p.as_str() }.to_string())
         .unwrap_or_else(|| "/".into());
     parts.uri = pq.parse()?;
     let wants_response = app.wants_response(&preq.method, &preq.route);
-    if wants_response || is_bundle || is_page {
+    if wants_response || is_code || is_page {
         parts
             .headers
             .insert(header::ACCEPT_ENCODING, HeaderValue::from_static("gzip"));
     }
 
+    let path = parts.uri.path().to_string();
     let resp = up.send(Request::from_parts(parts, out)).await?;
     let (mut rp, rb) = resp.into_parts();
     strip_hop_by_hop(&mut rp.headers);
 
-    if (is_bundle || is_page) && rp.status.is_success() {
+    if (is_code || is_page) && rp.status.is_success() {
         let plain = read_plain(&rp.headers, rb).await?;
-        // The patterns are searched in 13 MB of code, so not on a thread that serves other requests.
+        // The patterns are searched in up to 13 MB of code, so not on a thread that serves other requests.
         let (plain, changed) = tokio::task::spawn_blocking(move || {
             let text = std::str::from_utf8(&plain).ok();
-            let new = text.and_then(if is_bundle {
-                client::bundle
-            } else {
-                client::page
+            let new = text.filter(|_| ours).and_then(|t| {
+                if is_code {
+                    client::code(&path, t)
+                } else {
+                    client::page(t)
+                }
             });
             let changed = new.is_some();
             (new.map_or(plain, Bytes::from), changed)

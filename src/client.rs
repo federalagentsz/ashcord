@@ -1,78 +1,102 @@
 //! Changes to the client's own code, for what data alone can't do: buttons, menus and a settings page.
 //!
 //! Discord's window loads its page and its code from discord.com, through Ashcord. The page gets one
-//! more script (`client/*.js`), and the main bundle hands it each part of the code before running it. If
-//! Discord changes so that this no longer fits, its code goes through untouched and works as usual.
+//! more script (`client/*.js`), and Discord's code gets calls to it (see patches.rs). If Discord changes
+//! so that this no longer fits, its code goes through untouched and works as usual.
 
 use crate::app::App;
 use crate::config::Config;
 use crate::notify;
+use crate::patches::Patches;
 use crate::web;
 use anyhow::Result;
 use hyper::StatusCode;
 use regex::Regex;
+use std::hash::{Hash, Hasher};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Discord's function that runs one of its modules the first time it's needed (`ID` = a minified name).
-/// Each module goes through `ashcord.module` first, which applies the changes in `client/*.js`.
-static RUNTIME: LazyLock<Regex> = LazyLock::new(|| {
-    let pattern = r"(function ID\(\w\)\{var ID=ID\[\w\];if\(void 0!==ID\)return ID\.exports;var ID=ID\[(\w)\]=\{id:\w,exports:\{\}\};return )(ID)\[\w\](\.call\(ID\.exports,ID,ID\.exports,(ID)\))";
-    Regex::new(&pattern.replace("ID", r"[\w$]+")).unwrap()
+/// Our script.
+const SCRIPT: &str = concat!(
+    include_str!("client/core.js"),
+    include_str!("client/plugins.js"),
+    include_str!("client/tweaks.js"),
+    include_str!("client/pin_dms.js"),
+    include_str!("client/settings.js"),
+);
+
+pub static PATCHES: LazyLock<Patches> = LazyLock::new(|| Patches::read(SCRIPT));
+
+/// Where the main bundle has its function that gives a module's exports. Our script needs it.
+static RUNTIME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b([\w$]+)\.m=[\w$]+,([\w$]+)\.c=[\w$]+,").unwrap());
+
+/// Added to the address of Discord's code, so the client's cache keeps ours apart from Discord's and
+/// from that of other versions of Ashcord.
+static MARK: LazyLock<String> = LazyLock::new(|| {
+    let mut hash = std::hash::DefaultHasher::new();
+    SCRIPT.hash(&mut hash);
+    format!("ashcord={:x}", hash.finish())
 });
 
-/// Added to the bundle's address, so the client's cache keeps ours apart from Discord's.
-const MARK: &str = "ashcord=2";
-
 static BUNDLE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"/assets/web\.[0-9a-f]+\.js").unwrap());
+    LazyLock::new(|| Regex::new(r"^/assets/web\.[0-9a-f]+\.js$").unwrap());
+static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"/assets/[\w.-]+\.js\b").unwrap());
 
-/// Discord's code was there, but had no place for our hook.
+/// Discord's code was there, but had no place for our script, or didn't run with our changes.
 static MISFIT: AtomicBool = AtomicBool::new(false);
-
-pub fn active(cfg: &Config) -> bool {
-    cfg.ui
-}
 
 /// Whether our script can show things, as far as is known.
 pub fn draws(cfg: &Config) -> bool {
     cfg.ui && !MISFIT.load(Ordering::Relaxed)
 }
 
-/// Whether this is the bundle at the address [`page`] gave it.
-pub fn is_bundle(path: &str, query: Option<&str>) -> bool {
-    query == Some(MARK) && BUNDLE.is_match(path)
+/// Whether this is code at the address that [`page`] or our script gave it.
+pub fn is_code(path: &str, query: Option<&str>) -> bool {
+    query.is_some_and(|q| q.starts_with(MARK.as_str())) && CODE.is_match(path)
 }
 
 /// Discord's page with our script before its own, or `None` if it's another page.
 pub fn page(html: &str) -> Option<String> {
     let first = html.find("<script")?;
-    BUNDLE.is_match(html).then(|| {
+    html.contains("/assets/web.").then(|| {
         format!(
             "{}<script src=\"/ashcord/client.js\"></script>{}",
             &html[..first],
-            BUNDLE.replace_all(&html[first..], format!("$0?{}", MARK))
+            CODE.replace_all(&html[first..], format!("$0?{}", *MARK))
         )
     })
 }
 
-/// The bundle with our hook in it, or `None` if there's no place for it.
-pub fn bundle(js: &str) -> Option<String> {
-    let new = hook(js);
-    MISFIT.store(new.is_none(), Ordering::Relaxed);
-    if new.is_none() {
-        tracing::warn!("the client's code has changed: no buttons, menus or settings page");
+/// A file of Discord's code with our changes, or `None` if it's the main bundle and has no place for them.
+pub fn code(path: &str, js: &str) -> Option<String> {
+    if !BUNDLE.is_match(path) {
+        return Some(PATCHES.apply(js));
+    }
+    let hooked = hook(js);
+    if hooked.is_none() {
+        misfit("the main bundle has no place for our script");
+    }
+    Some(PATCHES.apply(&hooked?))
+}
+
+fn hook(js: &str) -> Option<String> {
+    (RUNTIME.captures_iter(js).filter(|c| c[1] == c[2]).count() == 1).then(|| {
+        RUNTIME
+            .replace(js, "${0}window.ashcord?.ready($1),")
+            .into_owned()
+    })
+}
+
+/// Leave Discord as it is from here on, and say so.
+pub fn misfit(why: &str) {
+    if !MISFIT.swap(true, Ordering::Relaxed) {
+        tracing::warn!("no buttons, menus or settings page: {why}");
         notify::desktop(
             "Ashcord's buttons and menus are off",
             "Discord changed its code. They come back with an Ashcord update.",
         );
     }
-    new
-}
-
-fn hook(js: &str) -> Option<String> {
-    let with = "${1}(window.ashcord?.module($3,$2,$5)??$3[$2])$4";
-    (RUNTIME.find_iter(js).take(2).count() == 1).then(|| RUNTIME.replace(js, with).into_owned())
 }
 
 /// Our script, with the plugins and their settings in it.
@@ -87,16 +111,9 @@ pub fn script(app: &App) -> Result<String> {
             serde_json::json!({"id": i.id, "name": i.vencord, "about": i.about, "reload": reload})
         })
         .collect();
-    let data = serde_json::json!({"plugins": app.cfg().plugins, "list": list});
+    let data = serde_json::json!({"plugins": app.cfg().plugins, "list": list, "mark": *MARK});
     Ok(format!(
-        "(() => {{\n\"use strict\";\nconst data = {data};\n{}\n}})();",
-        concat!(
-            include_str!("client/core.js"),
-            include_str!("client/plugins.js"),
-            include_str!("client/tweaks.js"),
-            include_str!("client/pin_dms.js"),
-            include_str!("client/settings.js"),
-        )
+        "(() => {{\n\"use strict\";\nconst data = {data};\n{SCRIPT}\n}})();"
     ))
 }
 
@@ -151,24 +168,26 @@ mod tests {
     // Whether the patches fit Discord's real code is checked by `ashcord selftest`.
     #[test]
     fn adds_the_script_only_to_the_client_page() {
-        let html = r#"<head><script>x</script><link href="/assets/web.0a1.js"><script defer src="/assets/web.0a1.js"></script>"#;
+        let html = r#"<head><script>x</script><link href="/assets/1.0a1.js"><script defer src="/assets/web.0a1.js"></script><link href="/assets/web.css">"#;
         let out = page(html).unwrap();
         assert!(out.starts_with(r#"<head><script src="/ashcord/client.js"></script><script>x"#));
-        let url = format!("/assets/web.0a1.js?{}", MARK);
-        assert_eq!(out.matches(&url).count(), 2);
-        assert!(is_bundle("/assets/web.0a1.js", Some(MARK)));
-        assert!(!is_bundle("/assets/web.0a1.js", None));
+        for file in ["1.0a1", "web.0a1"] {
+            assert!(out.contains(&format!("\"/assets/{file}.js?{}\"", *MARK)));
+            assert!(is_code(&format!("/assets/{file}.js"), Some(&MARK)));
+        }
+        assert!(out.contains("\"/assets/web.css\""));
+        assert!(!is_code("/assets/web.0a1.js", None));
         assert!(page("<script src=\"/assets/other.js\"></script>").is_none());
     }
 
     #[test]
-    fn hooks_the_function_that_runs_modules() {
-        let js = r#"let m={},c={};function r(e){var n=c[e];if(void 0!==n)return n.exports;var t=c[e]={id:e,exports:{}};return m[e].call(t.exports,t,t.exports,r),t.exports}"#;
-        let out = hook(js).unwrap();
-        assert!(out.contains(
-            "return (window.ashcord?.module(m,e,r)??m[e]).call(t.exports,t,t.exports,r),"
-        ));
+    fn hands_our_script_the_function_that_gives_modules() {
+        let out = hook("return n.exports}p.m=h,p.c=I,t=1").unwrap();
+        assert!(out.ends_with("p.m=h,p.c=I,window.ashcord?.ready(p),t=1"));
         assert!(hook("class J extends r.Component{}").is_none());
+        // Every patch in the scripts can be read.
+        let calls = Regex::new(r"\bpatch\(").unwrap();
+        assert_eq!(PATCHES.len(), calls.find_iter(SCRIPT).count());
     }
 
     #[test]

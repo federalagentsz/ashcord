@@ -50,7 +50,7 @@ impl AshTray {
     fn toggle_plugin(&mut self, id: &str) {
         let r = (|| -> Result<bool> {
             let mut cfg = Config::load_or_init(&self.paths.config)?;
-            let on = !cfg.plugin_enabled(id).context("unknown plugin")?;
+            let on = !cfg.plugins.enabled(id).context("unknown plugin")?;
             cfg.switch_plugin(id, on)?;
             cfg.save(&self.paths.config)?;
             self.cfg = cfg;

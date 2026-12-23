@@ -105,7 +105,7 @@ function MessageMarks({ message }) {
 }
 
 // In profiles, under the "About me".
-patch("friends_since", "userBio:n,setLineClamp:!1", /(\i\.d\(\i,\{\},\{A:)(\i)\}\)(?=\}$)/, "$1window.ashcord.bio($2)})");
+patch("friends_since", "userBio:n,setLineClamp:!1", /(\i\.d\(\i,\{\},\{A:)(\i)\}\)(?=\}[,}])/, "$1window.ashcord.bio($2)})");
 hook("bio", Bio => props => h(React.Fragment, null, h(Bio, props), props.userId && safe(ProfileExtra, { id: props.userId })), Bio => Bio, true);
 function ProfileExtra({ id }) {
   useSettings();

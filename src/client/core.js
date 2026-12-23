@@ -1,8 +1,8 @@
 // Runs in Discord's window, before Discord's own code. `data` (see client.rs) holds the plugins' settings.
 //
-// Discord's code comes in thousands of small modules. Each one passes through `ashcord.module` the first
-// time it's needed, and the patches below add calls to the hooks in these files. Everything a hook does is
-// guarded: if one fails, Discord shows what it would have shown without it.
+// The `patch` calls below add calls to the hooks in these files to Discord's code. Ashcord makes those
+// changes on the way here (patches.rs). Everything a hook does is guarded: if one fails, Discord shows
+// what it would have shown without it.
 
 // Discord takes `localStorage` away from its page later. Only the account's ID is read from it.
 const storage = window.localStorage;
@@ -11,51 +11,34 @@ const log = (...a) => console.error("[Ashcord]", ...a);
 
 // ---- Patches ----
 
-const patches = [];
-/** In modules that contain `find`, replace `match` (`\i` = a minified name) with `change`. */
-function patch(plugin, find, match, change) {
-  patches.push({ plugin, find, match: new RegExp(match.source.replaceAll("\\i", "[A-Za-z_$][\\w$]*"), match.flags), change });
-}
+/** In modules that contain `find`, replace `match` (`\i` = a minified name) with `change`.
+ *  Ashcord reads these calls, so they're written out, at the start of a line. */
+const patch = plugin => patches.push({ plugin });
+const patches = [], places = {};
 
 let need; // Discord's function that gives a module's exports.
-
-ashcord.module = (modules, id, load) => {
-  need ??= load;
-  const original = modules[id];
-  if (typeof original !== "function") return original;
-  const source = Function.prototype.toString.call(original);
-  let code = source;
-  const used = patches.filter(p => source.includes(p.find));
-  for (const p of used) {
-    const next = code.replace(p.match, p.change);
-    if (next !== code) p.fits = true;
-    else if (!p.match.global) p.missed = true; // Those with `g` are for something in several modules.
-    code = next;
-  }
-  const misfit = used.find(p => p.missed && !p.fits && !p.told && data.plugins[p.plugin]?.enabled);
-  if (misfit) {
-    misfit.told = true;
-    log(`${misfit.plugin} doesn't fit this version of Discord (module ${id})`);
-  }
-  if (code === source) return original;
-  let ours;
-  try {
-    ours = (0, eval)(`(${/^\d/.test(code) ? `function${code.slice(code.indexOf("("))}` : code})\n//# sourceURL=ashcord/${id}`);
-  } catch (e) {
-    log("changing module", id, e);
-    return original;
-  }
-  return function (...args) {
-    try {
-      return ours.apply(this, args);
-    } catch (e) {
-      log("running module", id, e);
-      return original.apply(this, args);
-    }
-  };
+ashcord.ready = load => {
+  need = load;
+  // The parts of Discord that load later come with our changes too.
+  let address;
+  Object.defineProperty(load, "u", {
+    get: () => address,
+    // Discord wraps the one it had set before, which has added the mark already.
+    set: f => { address = id => { const url = f(id); return url.includes(data.mark) ? url : `${url}?${data.mark}`; }; },
+  });
 };
+/** Every file of Discord's code calls this first: which patches found their place in it, and which modules `find` wants. */
+ashcord.file = ({ fit, missed, ids }) => {
+  fit.forEach(i => { patches[i].fits = true; });
+  missed.forEach(i => { patches[i].missed = true; });
+  Object.entries(ids).forEach(([texts, id]) => { places[texts] ??= id; });
+};
+// Code that can't even be read would leave the window empty.
+window.addEventListener("error", e => {
+  if (e.error instanceof SyntaxError && e.filename.includes(data.mark)) send("PUT", "misfit").then(() => location.reload());
+});
 
-/** Whether all changes a plugin makes to Discord's code found their place (as far as that code has run). */
+/** Whether all changes a plugin makes to Discord's code found their place (as far as that code has loaded). */
 const fits = plugin => !patches.some(p => p.plugin === plugin && p.missed && !p.fits);
 
 // ---- Discord's own parts ----
@@ -64,7 +47,7 @@ const once = f => { let v; return () => (v ??= f()); };
 
 /** The exports of the first module whose code has all of `texts`. */
 function find(...texts) {
-  const id = Object.keys(need.m).find(id => {
+  const id = places[texts.join("|")] ?? Object.keys(need.m).find(id => {
     const code = Function.prototype.toString.call(need.m[id]);
     return texts.every(t => code.includes(t));
   });

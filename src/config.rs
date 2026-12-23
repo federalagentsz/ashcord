@@ -36,112 +36,130 @@ impl Default for Config {
     }
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Plugins {
-    pub no_track: NoTrack,
-    pub silent_typing: SilentTyping,
-    pub message_logger: MessageLogger,
-    pub fake_nitro: FakeNitro,
-    pub relationship_notifier: RelationshipNotifier,
-    pub game_activity_toggle: GameActivityToggle,
-    pub unindent: Toggle,
-    pub clear_urls: ClearUrls,
-    pub send_timestamps: SendTimestamps,
-    pub silent_message_toggle: SilentMessageToggle,
-    pub ignore_activities: IgnoreActivities,
-    pub experiments: Toggle,
-    pub spotify_share_commands: Toggle,
-    pub friends_since: Toggle,
-    pub mutual_group_dms: Toggle,
-    pub voice_messages: Toggle,
-    pub disable_call_idle: Toggle,
-    pub better_sessions: Toggle,
-    pub anonymise_file_names: Toggle,
-    pub auto_dnd_while_playing: AutoDnd,
-    pub custom_idle: Toggle,
-    pub custom_rpc: CustomRpc,
-    pub fake_profile_themes: Toggle,
-    pub no_profile_themes: Toggle,
-    pub i_love_spam: Toggle,
-    pub no_blocked_messages: Toggle,
-    pub no_reply_mention: Toggle,
-    pub one_ping_per_dm: OnePingPerDm,
-    pub text_replace: TextReplace,
-    pub custom_commands: CustomCommands,
-    pub override_forum_defaults: OverrideForumDefaults,
-    pub pin_dms: PinDms,
-    pub summaries: Toggle,
-    pub platform_indicators: Toggle,
-    pub user_voice_show: Toggle,
-    pub show_timeout_duration: Toggle,
-    pub show_me_your_name: ShowMeYourName,
-    pub edit_users: EditUsers,
-    pub message_link_embeds: Toggle,
-    pub view_raw: Toggle,
-    pub preview_message: Toggle,
-    pub server_info: Toggle,
-    pub vc_narrator: Toggle,
-    pub blur_nsfw: Toggle,
-    pub reveal_all_spoilers: Toggle,
-    pub image_link: Toggle,
-    pub message_latency: MessageLatency,
-    pub jump_to_top: Toggle,
-    pub call_timer: Toggle,
-    pub media_links: Toggle,
-    pub view_icons: Toggle,
-    pub permissions_viewer: Toggle,
-    pub review_db: Toggle,
-    pub dearrow: Toggle,
-    pub music_rich_presence: Music,
-    pub typing_indicator: TypingIndicator,
-    pub typing_tweaks: Toggle,
-    pub no_typing_animation: Toggle,
-    pub character_counter: Toggle,
-    pub ctrl_enter_send: Toggle,
-    pub gif_paste: Toggle,
-    pub no_masked_url_paste: Toggle,
-    pub better_upload_button: Toggle,
-    pub quick_reply: Toggle,
-    pub message_click_actions: Toggle,
-    pub quick_mention: Toggle,
-    pub hide_media: Toggle,
-    pub role_color_everywhere: RoleColorEverywhere,
-    pub irc_colors: IrcColors,
-    pub mention_avatars: Toggle,
-    pub force_owner_crown: Toggle,
-    pub reply_timestamp: Toggle,
-    pub image_zoom: ImageZoom,
-    pub picture_in_picture: Toggle,
-    pub unlocked_avatar_zoom: Toggle,
-    pub always_animate: Toggle,
-    pub bigger_stream_preview: Toggle,
-    pub no_mosaic: Toggle,
-    pub copy_file_contents: Toggle,
-    pub better_folders: BetterFolders,
-    pub plain_folder_icon: Toggle,
-    pub server_list_indicators: ServerListIndicators,
-    pub muted_servers_activity_badge: Toggle,
-    pub no_pending_count: NoPendingCount,
-    pub no_system_badge: Toggle,
-    pub favorite_emoji_first: Toggle,
-    pub no_server_emojis: NoServerEmojis,
-    pub more_quick_reactions: MoreQuickReactions,
-    pub super_reaction_tweaks: SuperReactionTweaks,
-    pub show_all_message_buttons: Toggle,
-    pub always_expand_roles: Toggle,
-    pub always_trust: AlwaysTrust,
-    pub no_unblock_to_jump: Toggle,
-    pub no_onboarding_delay: Toggle,
-    pub no_f1: Toggle,
-    pub keep_current_channel: Toggle,
-    pub voice_chat_double_click: Toggle,
-    pub volume_booster: VolumeBooster,
-    pub notification_volume: NotificationVolume,
-    pub secret_ring_tone_enabler: Toggle,
-    pub dont_round_my_timestamps: Toggle,
-    pub streamer_mode_on_stream: Toggle,
-    pub color_sighted: Toggle,
+macro_rules! plugins {
+    ($($id:ident: $options:ty,)*) => {
+        #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+        #[serde(default)]
+        pub struct Plugins {
+            $(pub $id: $options,)*
+        }
+
+        impl Plugins {
+            /// Whether a plugin is on. Asked for every request and event, so it has to be quick.
+            pub fn enabled(&self, id: &str) -> Option<bool> {
+                match id {
+                    $(stringify!($id) => Some(self.$id.enabled),)*
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+plugins! {
+    no_track: NoTrack,
+    silent_typing: SilentTyping,
+    message_logger: MessageLogger,
+    fake_nitro: FakeNitro,
+    relationship_notifier: RelationshipNotifier,
+    game_activity_toggle: GameActivityToggle,
+    unindent: Toggle,
+    clear_urls: ClearUrls,
+    send_timestamps: SendTimestamps,
+    silent_message_toggle: SilentMessageToggle,
+    ignore_activities: IgnoreActivities,
+    experiments: Toggle,
+    spotify_share_commands: Toggle,
+    friends_since: Toggle,
+    mutual_group_dms: Toggle,
+    voice_messages: Toggle,
+    disable_call_idle: Toggle,
+    better_sessions: Toggle,
+    anonymise_file_names: Toggle,
+    auto_dnd_while_playing: AutoDnd,
+    custom_idle: Toggle,
+    custom_rpc: CustomRpc,
+    fake_profile_themes: Toggle,
+    no_profile_themes: Toggle,
+    i_love_spam: Toggle,
+    no_blocked_messages: Toggle,
+    no_reply_mention: Toggle,
+    one_ping_per_dm: OnePingPerDm,
+    text_replace: TextReplace,
+    custom_commands: CustomCommands,
+    override_forum_defaults: OverrideForumDefaults,
+    pin_dms: PinDms,
+    summaries: Toggle,
+    platform_indicators: Toggle,
+    user_voice_show: Toggle,
+    show_timeout_duration: Toggle,
+    show_me_your_name: ShowMeYourName,
+    edit_users: EditUsers,
+    message_link_embeds: Toggle,
+    view_raw: Toggle,
+    preview_message: Toggle,
+    server_info: Toggle,
+    vc_narrator: Toggle,
+    blur_nsfw: Toggle,
+    reveal_all_spoilers: Toggle,
+    image_link: Toggle,
+    message_latency: MessageLatency,
+    jump_to_top: Toggle,
+    call_timer: Toggle,
+    media_links: Toggle,
+    view_icons: Toggle,
+    permissions_viewer: Toggle,
+    review_db: Toggle,
+    dearrow: Toggle,
+    music_rich_presence: Music,
+    typing_indicator: TypingIndicator,
+    typing_tweaks: Toggle,
+    no_typing_animation: Toggle,
+    character_counter: Toggle,
+    ctrl_enter_send: Toggle,
+    gif_paste: Toggle,
+    no_masked_url_paste: Toggle,
+    better_upload_button: Toggle,
+    quick_reply: Toggle,
+    message_click_actions: Toggle,
+    quick_mention: Toggle,
+    hide_media: Toggle,
+    role_color_everywhere: RoleColorEverywhere,
+    irc_colors: IrcColors,
+    mention_avatars: Toggle,
+    force_owner_crown: Toggle,
+    reply_timestamp: Toggle,
+    image_zoom: ImageZoom,
+    picture_in_picture: Toggle,
+    unlocked_avatar_zoom: Toggle,
+    always_animate: Toggle,
+    bigger_stream_preview: Toggle,
+    no_mosaic: Toggle,
+    copy_file_contents: Toggle,
+    better_folders: BetterFolders,
+    plain_folder_icon: Toggle,
+    server_list_indicators: ServerListIndicators,
+    muted_servers_activity_badge: Toggle,
+    no_pending_count: NoPendingCount,
+    no_system_badge: Toggle,
+    favorite_emoji_first: Toggle,
+    no_server_emojis: NoServerEmojis,
+    more_quick_reactions: MoreQuickReactions,
+    super_reaction_tweaks: SuperReactionTweaks,
+    show_all_message_buttons: Toggle,
+    always_expand_roles: Toggle,
+    always_trust: AlwaysTrust,
+    no_unblock_to_jump: Toggle,
+    no_onboarding_delay: Toggle,
+    no_f1: Toggle,
+    keep_current_channel: Toggle,
+    voice_chat_double_click: Toggle,
+    volume_booster: VolumeBooster,
+    notification_volume: NotificationVolume,
+    secret_ring_tone_enabler: Toggle,
+    dont_round_my_timestamps: Toggle,
+    streamer_mode_on_stream: Toggle,
+    color_sighted: Toggle,
 }
 
 /// Plugins that start switched off and have a few options: `name: type = default`.
@@ -716,12 +734,6 @@ impl Config {
         Ok(())
     }
 
-    /// Plugin switches as plain JSON, for the `enable`/`disable`/`plugins` commands.
-    pub fn plugin_enabled(&self, name: &str) -> Option<bool> {
-        let v = serde_json::to_value(&self.plugins).ok()?;
-        v.get(name)?.get("enabled")?.as_bool()
-    }
-
     /// Change some of a plugin's settings.
     pub fn set_plugin(
         &mut self,
@@ -811,8 +823,8 @@ mod tests {
     #[test]
     fn defaults_and_toggles_roundtrip() {
         let mut c = Config::default();
-        assert_eq!(c.plugin_enabled("no_track"), Some(true));
-        assert_eq!(c.plugin_enabled("message_logger"), Some(false));
+        assert_eq!(c.plugins.enabled("no_track"), Some(true));
+        assert_eq!(c.plugins.enabled("message_logger"), Some(false));
         c.switch_plugin("message_logger", true).unwrap();
         assert!(c.plugins.message_logger.enabled && c.plugins.message_logger.show_edits);
         assert!(c.switch_plugin("nope", true).is_err());

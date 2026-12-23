@@ -4,6 +4,10 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
 
 ## [Unreleased]
 
+- Faster: Ashcord now changes Discord's code once, on its way to the window, instead of in the window at
+  every start. The window can cache the result, so Discord starts as fast as without Ashcord.
+- Faster: requests and events no longer wait about 8 ms each while Ashcord looks up which plugins are on.
+- `ashcord selftest` names the plugins that don't fit the current version of Discord.
 - Fixed: `anonymise_file_names` also hides the original name in the upload step, not only in the message.
 - Fixed: `relationship_notifier` now reports being removed from a group DM.
 - Fixed: `fake_profile_themes` colours the whole profile, not only the banner.

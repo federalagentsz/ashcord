@@ -95,7 +95,7 @@ pub struct Info {
 pub trait Plugin: Send + Sync {
     fn info(&self) -> Info;
     fn enabled(&self, cfg: &Config) -> bool {
-        cfg.plugin_enabled(self.info().id).unwrap_or(false)
+        cfg.plugins.enabled(self.info().id).unwrap_or(false)
     }
     /// Whether this plugin needs the gateway decoded at all (decoding costs a little CPU).
     fn uses_gateway(&self) -> bool {
@@ -681,7 +681,7 @@ mod tests {
         let cfg = Config::default();
         for p in all() {
             assert!(
-                cfg.plugin_enabled(p.info().id).is_some(),
+                cfg.plugins.enabled(p.info().id).is_some(),
                 "{} has no config section",
                 p.info().id
             );
