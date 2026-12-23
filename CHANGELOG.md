@@ -4,6 +4,9 @@ All notable changes to this project are listed here ([Keep a Changelog](https://
 
 ## [Unreleased]
 
+- Fixed: `anonymise_file_names` also hides the original name in the upload step, not only in the message.
+- Fixed: `relationship_notifier` now reports being removed from a group DM.
+- Fixed: `fake_profile_themes` colours the whole profile, not only the banner.
 - New plugins, ported from Vencord to the network layer: `clear_urls`, `send_timestamps`,
   `silent_message_toggle`, `ignore_activities`, `experiments`, `spotify_share_commands`,
   `friends_since`, `mutual_group_dms`, `voice_messages`, `disable_call_idle`

@@ -342,11 +342,6 @@ impl Account {
                     self.user(u);
                 }
             }
-            "CHANNEL_DELETE" if d.id_at(&["guild_id"]).is_none() => {
-                if let Some(c) = d.id_at(&["id"]) {
-                    self.group_names.remove(&c);
-                }
-            }
             "RELATIONSHIP_ADD" => {
                 if let Some(u) = d.get("user") {
                     self.user(u);
@@ -425,8 +420,6 @@ mod tests {
             "CHANNEL_RECIPIENT_ADD",
             &j(r#"{"channel_id":"21","user":{"id":"4","username":"q"}}"#),
         );
-        a.track("CHANNEL_DELETE", &j(r#"{"id":"21","type":3}"#));
-        assert!(!a.group_names.contains_key(&21));
         assert_eq!(a.name_of(4), "q");
         assert_eq!(a.name_of(3), "Ex");
     }

@@ -70,6 +70,8 @@ impl Plugin for FakeProfileThemes {
             return false;
         };
         p.set("theme_colors", Val::List(vec![Val::Int(a), Val::Int(b)]));
+        // The client only draws the whole theme on Nitro profiles.
+        body.set("premium_type", Val::Int(2));
         true
     }
 }
@@ -98,6 +100,7 @@ mod tests {
                 .as_list(),
             [Val::Int(0xff0066), Val::Int(0x2b2d31)]
         );
+        assert_eq!(prof.get("premium_type"), Some(&Val::Int(2)));
         let mut nitro = j(r#"{"user_profile":{"bio":"x","theme_colors":[1,2]}}"#);
         assert!(!FakeProfileThemes.on_response(&mut w.cx(), "GET", "/users/2/profile", &mut nitro));
     }

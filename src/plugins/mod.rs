@@ -522,7 +522,6 @@ pub fn all() -> Vec<Box<dyn Plugin>> {
         Box::new(vc_narrator::VcNarrator::default()),
         Box::new(text_replace::TextReplace),
         Box::new(override_forum_defaults::OverrideForumDefaults),
-        // After voice_messages, which looks uploads up by their original name.
         Box::new(anonymise_file_names::AnonymiseFileNames),
     ];
     all.extend((0..IN_CLIENT.len()).map(|i| Box::new(InClient(i)) as Box<dyn Plugin>));

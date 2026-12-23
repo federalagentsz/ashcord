@@ -1,7 +1,7 @@
 //! Upload files under random names (Vencord: AnonymiseFileNames).
 //!
 //! Files you upload get a random 7-letter name; the extension and a `SPOILER_` prefix are kept.
-//! Covers uploads the way today's client sends them (attachments listed in the message as JSON).
+//! Today's client first asks for a place to upload to, then lists the uploads in the message. Both name the file.
 
 use super::{Cx, Info, Plugin, Request};
 use crate::config::Config;
@@ -14,6 +14,11 @@ pub struct AnonymiseFileNames;
 fn is_send(method: &str, route: &str) -> bool {
     let seg: Vec<&str> = route.trim_matches('/').split('/').collect();
     matches!(method, "POST" | "PATCH") && matches!(seg.as_slice(), ["channels", _, "messages", ..])
+}
+
+fn is_upload(method: &str, route: &str) -> bool {
+    let seg: Vec<&str> = route.trim_matches('/').split('/').collect();
+    method == "POST" && matches!(seg.as_slice(), ["channels", _, "attachments"])
 }
 
 fn random_name(len: usize) -> String {
@@ -56,16 +61,18 @@ impl Plugin for AnonymiseFileNames {
         cfg.plugins.anonymise_file_names.enabled
     }
     fn wants_request(&self, method: &str, route: &str) -> bool {
-        is_send(method, route)
+        is_send(method, route) || is_upload(method, route)
     }
     fn on_request(&self, _cx: &mut Cx, req: &mut Request) -> Option<u16> {
-        if !is_send(&req.method, &req.route) {
+        let upload = is_upload(&req.method, &req.route);
+        if !upload && !is_send(&req.method, &req.route) {
             return None;
         }
-        let atts = req.body.as_mut()?.get_mut("attachments")?.as_list_mut()?;
+        let list = if upload { "files" } else { "attachments" };
+        let atts = req.body.as_mut()?.get_mut(list)?.as_list_mut()?;
         for a in atts.iter_mut() {
-            // Only new uploads: they carry `uploaded_filename`; kept attachments on an edit don't.
-            if a.get("uploaded_filename").is_none() {
+            // In messages, new uploads carry `uploaded_filename`; kept attachments on an edit don't.
+            if !upload && a.get("uploaded_filename").is_none() {
                 continue;
             }
             if let Some(n) = a.str_at(&["filename"]) {
@@ -105,5 +112,14 @@ mod tests {
         let atts = b.get("attachments").unwrap().as_list();
         assert_ne!(atts[0].str_at(&["filename"]), Some("secret.png"));
         assert_eq!(atts[1].str_at(&["filename"]), Some("old.png"));
+        let mut req = Request {
+            method: "POST".into(),
+            route: "/channels/1/attachments".into(),
+            body: Some(j(r#"{"files":[{"id":"0","filename":"secret.png"}]}"#)),
+            ..Default::default()
+        };
+        assert!(AnonymiseFileNames.wants_request(&req.method, &req.route));
+        AnonymiseFileNames.on_request(&mut w.cx(), &mut req);
+        assert!(!req.body.unwrap().to_json().to_string().contains("secret"));
     }
 }

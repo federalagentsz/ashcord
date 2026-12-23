@@ -53,9 +53,12 @@ pub fn notice(cx: &Cx, t: &str, d: &Val) -> Option<(String, String)> {
                 ),
             ))
         }
-        "CHANNEL_RECIPIENT_REMOVE" if o.groups => {
-            let ch = d.id_at(&["channel_id"])?;
-            if !a.is_me(d.id_at(&["user", "id"])) || a.did_myself(&format!("group:{ch}")) {
+        // To you, a group you're removed from is a deleted channel (3 = group DM).
+        "CHANNEL_DELETE" if o.groups => {
+            let ch = d.id_at(&["id"])?;
+            if d.get("type").and_then(Val::as_i64) != Some(3)
+                || a.did_myself(&format!("group:{ch}"))
+            {
                 return None;
             }
             let name = a
@@ -107,6 +110,7 @@ mod tests {
         w.account.track(
             "READY",
             &j(r#"{"user":{"id":"1"},"guilds":[{"id":"10","name":"Ember"}],
+            "private_channels":[{"id":"20","type":3,"name":"Game Night","recipient_ids":["3"]}],
             "relationships":[{"id":"3","type":1,"user":{"id":"3","username":"bo"}}]}"#),
         );
         let n = notice(&w.cx(), "RELATIONSHIP_REMOVE", &j(r#"{"id":"3","type":1}"#)).unwrap();
@@ -127,5 +131,13 @@ mod tests {
         w.account
             .record_request("DELETE", "/users/@me/relationships/3", None);
         assert!(notice(&w.cx(), "RELATIONSHIP_REMOVE", &j(r#"{"id":"3","type":1}"#)).is_none());
+
+        let gone = j(r#"{"id":"20","type":3}"#);
+        w.account.track("CHANNEL_DELETE", &gone);
+        let n = notice(&w.cx(), "CHANNEL_DELETE", &gone).unwrap();
+        assert_eq!(n.1, "You were removed from Game Night.");
+        assert!(notice(&w.cx(), "CHANNEL_DELETE", &j(r#"{"id":"30","type":1}"#)).is_none());
+        w.account.record_request("DELETE", "/channels/20", None);
+        assert!(notice(&w.cx(), "CHANNEL_DELETE", &gone).is_none());
     }
 }
